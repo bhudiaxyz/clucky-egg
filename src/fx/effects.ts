@@ -6,17 +6,17 @@
  *   single draw call.
  *
  * Operations
- *   - new Effects(scene, max): allocates the pool (position, colour) and a soft dot texture.
+ *   - new Effects(scene, max): allocates the pool (position, colour). Sparks are square points,
+ *     so every burst (shell chips, grain, feathers, dust) reads as tiny voxels.
  *   - burst(x, y, color, count, speed, gravity): adds sparks at a world point; a full pool
  *     overwrites random slots.
  *   - update(dt): integrates, fades by remaining life, and compacts live sparks to the front so
  *     the draw range is exactly the live set.
  *   - halo(x, y, color): a blocky egg-pickup halo: two rings of glowing cubes snapped to
- *     the 1/8 voxel grid (so they read as pixel-art circles) burst outward, shrinking and
+ *     the 1/8 voxel grid (so they read as blocky voxel rings) burst outward, shrinking and
  *     spinning as they fade, with a flash of coloured light. One InstancedMesh, HALOS at once.
- *   - motes(kind, color, count): the farm's ambient particles (dust drifting, spores and
- *     bubbles rising, embers flickering up, drips falling, glints twinkling), wrapped inside
- *     the farm. One more additive Points layer; count comes from the tier's particle budget.
+ *   - motes(kind, color, count): the farm's ambient particles (dust drifting, pollen rising,
+ *     chaff falling, fireflies blinking), wrapped inside the farm. One more additive Points layer; count comes from the tier's particle budget.
  *   - clear(): drops every spark and halo (level change).
  *
  * Highlights
@@ -32,11 +32,9 @@ import { H, W } from "../world/levels";
 /** Per mote kind: speed range (world units/s, + is up), sideways wobble, brightness. */
 const MOTE: Record<MoteKind, { vy: [number, number]; vx: number; wobble: number; k: number }> = {
     dust: { vy: [-0.03, 0.03], vx: 0.18, wobble: 0.1, k: 0.35 },
-    spores: { vy: [0.12, 0.3], vx: 0.03, wobble: 0.25, k: 0.8 },
-    embers: { vy: [0.6, 1.2], vx: 0.1, wobble: 0.35, k: 1.1 },
-    drips: { vy: [-4.5, -3], vx: 0, wobble: 0, k: 0.5 },
-    bubbles: { vy: [0.35, 0.7], vx: 0.02, wobble: 0.2, k: 0.6 },
-    glints: { vy: [-0.02, 0.02], vx: 0.02, wobble: 0.05, k: 0.9 },
+    pollen: { vy: [0.08, 0.22], vx: 0.05, wobble: 0.3, k: 0.7 },
+    chaff: { vy: [-0.3, -0.12], vx: 0.12, wobble: 0.45, k: 0.45 },
+    fireflies: { vy: [-0.1, 0.1], vx: 0.15, wobble: 0.35, k: 1.2 },
 };
 /** Farm bounds for wrapping motes. */
 const MX0 = 1,
@@ -106,9 +104,9 @@ export class Effects {
         this.geo.setDrawRange(0, 0);
         this.points = new THREE.Points(
             this.geo,
+            // No dot texture: square points, so sparks, feathers and shell chips read as voxels.
             new THREE.PointsMaterial({
-                size: 0.28,
-                map: dotTexture(),
+                size: 0.2,
                 vertexColors: true,
                 transparent: true,
                 depthWrite: false,
@@ -211,13 +209,11 @@ export class Effects {
             if (p[i * 3] > MX1) p[i * 3] -= MX1 - MX0;
             if (p[i * 3 + 1] < MY0) p[i * 3 + 1] = MY1;
             if (p[i * 3 + 1] > MY1) p[i * 3 + 1] = MY0;
-            // Glints twinkle and embers flicker; the rest hold a gentle shimmer.
+            // Fireflies glow on and off, each to its own rhythm; the rest hold a gentle shimmer.
             const f =
-                this.moteKind === "glints"
-                    ? Math.max(0, Math.sin(t * 2.5 + ph * 3)) ** 3
-                    : this.moteKind === "embers"
-                      ? 0.6 + 0.4 * Math.sin(t * 13 + ph * 5)
-                      : 0.8 + 0.2 * Math.sin(t * 2 + ph);
+                this.moteKind === "fireflies"
+                    ? Math.max(0, Math.sin(t * 1.6 + ph * 3)) ** 4
+                    : 0.8 + 0.2 * Math.sin(t * 2 + ph);
             c[i * 3] = b.r * f;
             c[i * 3 + 1] = b.g * f;
             c[i * 3 + 2] = b.b * f;
@@ -270,15 +266,3 @@ export class Effects {
     }
 }
 
-function dotTexture() {
-    const c = document.createElement("canvas");
-    c.width = c.height = 32;
-    const g = c.getContext("2d")!;
-    const grad = g.createRadialGradient(16, 16, 0, 16, 16, 16);
-    grad.addColorStop(0, "rgba(255,255,255,1)");
-    grad.addColorStop(0.4, "rgba(255,255,255,0.6)");
-    grad.addColorStop(1, "rgba(255,255,255,0)");
-    g.fillStyle = grad;
-    g.fillRect(0, 0, 32, 32);
-    return new THREE.CanvasTexture(c);
-}

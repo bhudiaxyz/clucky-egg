@@ -214,6 +214,43 @@ kbd {
     }
 }
 
+/* ---- Barn doors: swing shut over the last moment of a cleared farm, open on the next ---- */
+#doors {
+    position: fixed;
+    inset: 0 var(--side-r) var(--strip) var(--side-l);
+    pointer-events: none;
+    overflow: hidden;
+}
+
+#doors span {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 50.5%;
+    /* Barn red with a cream frame and the classic X brace. */
+    background:
+        linear-gradient(to top right, transparent calc(50% - 6px), var(--ink) calc(50% - 6px) calc(50% + 6px), transparent calc(50% + 6px)),
+        linear-gradient(to bottom right, transparent calc(50% - 6px), var(--ink) calc(50% - 6px) calc(50% + 6px), transparent calc(50% + 6px)),
+        repeating-linear-gradient(90deg, #9a3426 0 34px, #84291d 34px 36px);
+    border: 12px solid var(--ink);
+    box-shadow: inset 0 0 0 3px var(--drop);
+    transition: transform 0.4s cubic-bezier(0.5, 0, 0.75, 0);
+}
+
+#doors span:first-child {
+    left: 0;
+    transform: translateX(-101%);
+}
+
+#doors span:last-child {
+    right: 0;
+    transform: translateX(101%);
+}
+
+#doors.shut span {
+    transform: none;
+}
+
 /* ---- Touch controls ------------------------------------------------------------------------- */
 /* The buttons never cover the farm: portrait screens get a strip below it (--strip), landscape
    screens get gutters either side (--side-l, --side-r). #app and #hud shrink to what is left. */
@@ -1217,5 +1254,9 @@ dl.bindings dd {
 
     #intro {
         transition: none;
+    }
+
+    #doors {
+        display: none;
     }
 }

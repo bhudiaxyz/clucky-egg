@@ -24,12 +24,15 @@ export interface Save {
     /** Deepest level index reached (0-based, counts across passes). */
     reached: number;
     seenHelp: boolean;
+    /** Assist mode on (slower creatures and clock), and its own best score. Added fields: old saves load with the defaults. */
+    assist: boolean;
+    bestAssist: number;
 }
 
 export const save: Save = load();
 
 function load(): Save {
-    const base: Save = {best: 0, reached: 0, seenHelp: false};
+    const base: Save = {best: 0, reached: 0, seenHelp: false, assist: false, bestAssist: 0};
     try {
         return {...base, ...JSON.parse(localStorage.getItem(KEY) || "{}")};
     } catch {
@@ -45,10 +48,19 @@ function write() {
     }
 }
 
-export function record(score: number, n: number) {
-    if (score <= save.best && n <= save.reached) return;
-    save.best = Math.max(save.best, score);
+/** Best score for the mode: assisted runs never touch the unassisted best. */
+export const bestFor = (assist: boolean) => (assist ? save.bestAssist : save.best);
+
+export function record(score: number, n: number, assist = false) {
+    if (score <= bestFor(assist) && n <= save.reached) return;
+    if (assist) save.bestAssist = Math.max(save.bestAssist, score);
+    else save.best = Math.max(save.best, score);
     save.reached = Math.max(save.reached, n);
+    write();
+}
+
+export function toggleAssist() {
+    save.assist = !save.assist;
     write();
 }
 

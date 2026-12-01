@@ -10,6 +10,7 @@
  *   - stepHarry(b, input, tiles, lifts, dt, emit): one fixed tick. Modes:
  *       ground  walk at 44 px/s; Jump leaves the ground; Up / Down near a ladder grabs it
  *       air     fixed horizontal speed chosen at take-off (the arc is committed), gravity,
+ *               80 ms of coyote time after walking off a ledge (Jump still takes off),
  *               head bumps on platforms, landing on platforms, ladder tops and lifts;
  *               Up / Down held (from take-off or pressed mid-air) catches a ladder within
  *               3 px of Harry's centre: jump onto a ladder
@@ -19,6 +20,7 @@
  *     into a platform or the top of the screen by a lift).
  *   - updateLifts(lifts, dt): lifts rise 20 px/s and wrap from the top back to the bottom.
  *   - overlapsSolid(), support(), landing(): box tests against the tile grid and lifts.
+ *   - ladderAt(tiles, b): which ladders are in reach now (the view's ▲ / ▼ prompt).
  *
  * Highlights
  *   - Jump: 185 px/s up under 710 px/s² gives a 24 px (three-cell) hop that lasts 0.52 s and
@@ -40,6 +42,8 @@ export const WALK = 44;
 export const CLIMB = 34;
 export const GRAVITY = 710;
 export const JUMP_V = 185;
+/** Seconds after walking off a ledge in which Jump still jumps (coyote time). */
+export const COYOTE = 0.08;
 /** Mid-air, a ladder this far (px) either side of Harry's centre still catches him. */
 const AIR_REACH = 3;
 export const MAX_FALL = 240;
@@ -71,6 +75,8 @@ export interface Body {
     bot: number;
     /** Distance walked or climbed, for animation. */
     dist: number;
+    /** Coyote time left (s): set on walking off a ledge, Jump still works until it runs out. */
+    coyote: number;
 }
 
 export interface Lift {
@@ -94,7 +100,8 @@ export function newBody(x: number, feet: number): Body {
         lift: -1,
         top: 0,
         bot: 0,
-        dist: 0
+        dist: 0,
+        coyote: 0,
     };
 }
 
@@ -192,6 +199,13 @@ function grab(t: string, b: Body, up: boolean, down: boolean, reach = 0): { c: n
     return null;
 }
 
+/** Ladders Harry could take right now: 1 up, 2 down, 3 both, 0 none (render: the ladder prompt). */
+export function ladderAt(t: string, b: Body): number {
+    if (b.mode === "climb") return 0;
+    const reach = b.mode === "air" ? AIR_REACH : 0;
+    return (grab(t, b, true, false, reach) ? 1 : 0) | (grab(t, b, false, true, reach) ? 2 : 0);
+}
+
 function moveX(t: string, b: Body, dx: number): boolean {
     const nx = b.x + dx;
     if (!overlapsSolid(t, nx, b.y)) {
@@ -229,6 +243,7 @@ export function stepHarry(b: Body, inp: Input, t: string, lifts: Lift[], dt: num
                 b.vx = 0;
                 b.vy = 0;
                 b.lift = -1;
+                b.coyote = COYOTE;
             } else b.lift = s.lift;
         }
         return "ok";
@@ -261,6 +276,17 @@ export function stepHarry(b: Body, inp: Input, t: string, lifts: Lift[], dt: num
         return "ok";
     }
     // air
+    if (b.coyote > 0) {
+        b.coyote -= dt;
+        if (inp.jump) {
+            // A late jump from a ledge just walked off: a full take-off, as if still on it.
+            b.coyote = 0;
+            b.vy = -JUMP_V;
+            b.vx = dir * WALK;
+            if (dir) b.face = dir as 1 | -1;
+            emit("jump");
+        }
+    }
     b.vy = Math.min(MAX_FALL, b.vy + GRAVITY * dt);
     if (moveX(t, b, b.vx * dt)) b.vx = 0;
     const g = inp.up || inp.down ? grab(t, b, inp.up, inp.down, AIR_REACH) : null;

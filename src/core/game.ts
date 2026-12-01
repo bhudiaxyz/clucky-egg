@@ -26,7 +26,9 @@
  *
  * Highlights
  *   - Dying keeps collected eggs and eaten grain, as in the original; Harry, the hens and the
- *     duck go back to their starts. The clock keeps running (a timeout refills it).
+ *     duck go back to their starts, and for GRACE (1.5 s) creatures pass through him. The clock
+ *     keeps running (a timeout refills it).
+ *   - Assist mode (opts.assist): creatures at 75% speed, the clock at 70% rate.
  *   - Hens use a seeded generator, so a run of the same level plays the same way.
  *
  * See also: core/physics.ts, world/levels.ts, render/view.ts; CONTRIBUTING.md "8. Game rules".
@@ -55,6 +57,11 @@ export const FREEZE = 2.5;
 export const CAGE = {x: 26, y: 26};
 const DUCK_DELAY = 2.5;
 const CLOCK_RATE = 10;
+/** Seconds after a respawn in which creatures can't hurt Harry (he blinks). */
+export const GRACE = 1.5;
+/** Assist mode: creature speed and clock rate multipliers. */
+export const ASSIST_SPEED = 0.75;
+export const ASSIST_CLOCK = 0.7;
 
 export interface Hen {
     /** Creature id (core/creatures.ts): "hen", "rat", "snail", … */
@@ -121,12 +128,17 @@ export class Game {
     readonly demo: boolean;
     readonly mode: Mode;
     readonly seed: number;
+    /** Assist mode: slower creatures and a slower clock (main.ts keeps its scores apart). */
+    readonly assist: boolean;
+    /** Respawn grace left (s): creatures pass through Harry while it lasts. */
+    grace = 0;
     private nextExtra = EXTRA_EVERY;
     private acc = 0;
     private rand: () => number;
 
-    constructor(n: number, opts: { demo?: boolean; mode?: Mode; seed?: number } = {}) {
+    constructor(n: number, opts: { demo?: boolean; mode?: Mode; seed?: number; assist?: boolean } = {}) {
         this.demo = !!opts.demo;
+        this.assist = !!opts.assist;
         this.mode = opts.mode ?? "classic";
         this.seed = opts.seed ?? 0;
         this.n = n;
@@ -137,16 +149,20 @@ export class Game {
     }
 
     get henSpeed(): number {
-        return (20 + 2 * (this.n % 8)) * [1, 1, 1.05, 1.1, 1.35][this.pass];
+        return (20 + 2 * (this.n % 8)) * [1, 1, 1.05, 1.1, 1.35][this.pass] * this.ease;
     }
 
     /** Flier speed (px/s). */
     get flyerSpeed(): number {
-        return 26 * [1, 1, 1, 1.15, 1.4][this.pass];
+        return 26 * [1, 1, 1, 1.15, 1.4][this.pass] * this.ease;
     }
 
     get duckSpeed(): number {
-        return [0, 22, 26, 30, 38][this.pass];
+        return [0, 22, 26, 30, 38][this.pass] * this.ease;
+    }
+
+    private get ease(): number {
+        return this.assist ? ASSIST_SPEED : 1;
     }
 
     onEvent: (e: GameEvent) => void = () => {
@@ -239,6 +255,7 @@ export class Game {
                 } else {
                     this.reset();
                     this.phase = "play";
+                    this.grace = GRACE;
                 }
             }
             return;
@@ -257,20 +274,22 @@ export class Game {
         const res = stepHarry(this.harry, inp, this.level.tiles, this.lifts, TICK, (e) => this.onEvent(e));
         if (res !== "ok") return this.die();
         this.pickups();
+        const safe = this.grace > 0;
+        if (safe) this.grace -= TICK;
         for (const h of this.hens) {
             this.moveHen(h, TICK);
-            if (this.touchesHarry(h.x, h.feet - HEN_H / 2, HEN_W / 2 - 1, HEN_H / 2 - 1)) return this.die();
+            if (!safe && this.touchesHarry(h.x, h.feet - HEN_H / 2, HEN_W / 2 - 1, HEN_H / 2 - 1)) return this.die();
         }
         for (const f of this.flyers) {
             this.moveFlyer(f, TICK);
-            if (this.touchesHarry(f.x, f.y, 5, 4)) return this.die();
+            if (!safe && this.touchesHarry(f.x, f.y, 5, 4)) return this.die();
         }
         if (this.duck && this.duck.state !== "caged") {
             this.moveDuck(this.duck, TICK);
-            if (this.duck.state === "free" && this.touchesHarry(this.duck.x, this.duck.y, 6, 6)) return this.die();
+            if (!safe && this.duck.state === "free" && this.touchesHarry(this.duck.x, this.duck.y, 6, 6)) return this.die();
         }
         if (this.freeze > 0) this.freeze -= TICK;
-        else this.time -= CLOCK_RATE * TICK;
+        else this.time -= CLOCK_RATE * (this.assist ? ASSIST_CLOCK : 1) * TICK;
         if (this.time <= 0) {
             this.time = 500;
             return this.die();

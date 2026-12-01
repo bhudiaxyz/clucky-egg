@@ -6,17 +6,19 @@
  *   Node's native TypeScript support with scripts/ts-resolve.mjs for extensionless imports.
  *
  * Operations
- *   1. Every level parses to 26 × 32 with twelve eggs and ten piles of grain, all sitting on
+ *   1. Every level parses to 26 × 30 with twelve eggs and ten piles of grain, all sitting on
  *      something; ladders join platforms at both ends; no platform intrudes on the cage.
  *   2. Reachability: a tile-level graph (walk, climb, drop, jump a two-cell gap, ride lifts)
  *      reaches every egg and pile of grain from the start of every level.
- *   3. Movement: the jump rises 24 px and lands 22-23 px away; a two-cell gap can be crossed
+ *   3. Movement: the jump rises 24 px and lands 22-23 px away, from any floor including the top;
+ *      a jump 40 ms after walking off a ledge still takes off (coyote time), 160 ms does not; a two-cell gap can be crossed
  *      and a three-cell one cannot; ladders climb end to end; under the floor above, a jump
  *      still reaches full height; a jump with Up held (or pressed mid-air) catches a ladder;
  *      a lift carries Harry and kills him at the top of the screen; walking off the bottom kills.
  *   4. Rules: eggs and grain score; grain freezes the clock; the last egg clears the level and
  *      pays the remaining clock; hens turn at platform ends, climb towards Harry, eat grain;
- *      a running jump on a real farm clears an oncoming hen;
+ *      a running jump on a real farm clears an oncoming hen; respawn grace; assist mode slows
+ *      creatures and the clock;
  *      a hen or the loose duck kills; lives run out into game over; an extra life at 10,000;
  *      the five passes field the right hens and duck.
  *   5. GPU tiers on real devices' renderer strings; the governor degrades only on sustained
@@ -33,10 +35,11 @@ import { farmFor, generate, passOf } from "../src/world/generate";
 import { reach as solveReach, solves, cellId } from "../src/world/solver";
 import { difficulty, BAND, MAX_DIFFICULTY_AT } from "../src/core/difficulty";
 import { FLYERS, WALKERS, walkerFor, flyerFor, creatureInfo } from "../src/core/creatures";
-import { Game, CAGE, EGG_POINTS, SEED_POINTS, START_LIVES } from "../src/core/game";
+import { Game, CAGE, EGG_POINTS, GRACE, SEED_POINTS, START_LIVES } from "../src/core/game";
 import {
     BODY_H,
     BODY_W,
+    COYOTE,
     LIFT_SPEED,
     newBody,
     stepHarry,
@@ -139,7 +142,7 @@ for (const spec of LEVELS) assert.ok(solves(spec), `${spec.name}: an egg or grai
 
 // ---- 3. Movement --------------------------------------------------------------------------
 function world(rows: string[]) {
-    // A tiny test grid in the 26 × 32 frame: rows given from the top (row 0 up), padded with air.
+    // A tiny test grid in the 26 × 30 frame: rows given from the top (row 0 up), padded with air.
     const t = Array(W * H).fill(".");
     rows.forEach((line, r) => [...line].forEach((ch, c) => (t[r * W + c] = ch)));
     return t.join("");
@@ -232,6 +235,25 @@ function run(b: Body, t: string, lifts: Lift[], inp: Input, seconds: number, onT
     run(b, t, [], idle, 0.8, () => (peak = Math.min(peak, b.y)));
     assert.ok(feet - BODY_H - peak > 23, `ceiling cut the jump to ${feet - BODY_H - peak} px`);
     assert.ok(peak > (TIER_ROWS[0] + 1) * CELL, "head stays below the floor above");
+    // The top floor has the same headroom under the top of the screen.
+    const top = newBody(10 * CELL, TIER_ROWS[0] * CELL);
+    let peak0 = Infinity;
+    stepHarry(top, keys({ jump: true }), t, [], TICK, nothing);
+    run(top, t, [], idle, 0.8, () => (peak0 = Math.min(peak0, top.y)));
+    assert.ok(TIER_ROWS[0] * CELL - BODY_H - peak0 > 23 && peak0 > 0, `top floor jump ${TIER_ROWS[0] * CELL - BODY_H - peak0}`);
+}
+{
+    // Coyote time: Jump just after walking off a ledge still takes off; too late, Harry just falls.
+    const rows = Array(TIER_ROWS[1] + 1).fill("");
+    rows[TIER_ROWS[1]] = "#".repeat(8);
+    const t = world(rows);
+    for (const [late, jumps] of [[COYOTE * 0.5, true], [COYOTE * 2, false]] as const) {
+        const b = newBody(7 * CELL, TIER_ROWS[1] * CELL);
+        while (b.mode === "ground") stepHarry(b, keys({ right: true }), t, [], TICK, nothing);
+        run(b, t, [], keys({ right: true }), late);
+        stepHarry(b, keys({ jump: true, right: true }), t, [], TICK, nothing);
+        assert.equal(b.vy < 0, jumps, `jump ${late * 1000} ms after the ledge`);
+    }
 }
 {
     // Jumping onto a ladder: Up held from take-off, or pressed mid-air, catches a ladder the
@@ -337,6 +359,16 @@ function run(b: Body, t: string, lifts: Lift[], inp: Input, seconds: number, onT
     g.eggs[0] = false;
     g.left--;
     for (let i = 0; i < START_LIVES + 1; i++) {
+        if (i === 1) {
+            // Just respawned: creatures pass through Harry for the grace period.
+            assert.ok(g.grace > 0);
+            const h = g.hens[0];
+            g.harry.x = h.x - BODY_W / 2;
+            g.harry.y = h.feet - BODY_H;
+            g.update(TICK, idle);
+            assert.equal(g.phase, "play", "respawn grace");
+        }
+        g.grace = 0;
         const h = g.hens[0];
         g.harry.x = h.x - BODY_W / 2;
         g.harry.y = h.feet - BODY_H;
@@ -469,6 +501,20 @@ function run(b: Body, t: string, lifts: Lift[], inp: Input, seconds: number, onT
         assert.equal(g.phase, "dead", "a flier in Harry's box kills");
     }
     assert.ok(new Game(32).henSpeed > new Game(0).henSpeed);
+    assert.ok(GRACE > 1);
+    {
+        // Assist mode: slower creatures and a slower clock.
+        const a = new Game(16, { assist: true }),
+            n = new Game(16);
+        assert.ok(a.henSpeed < n.henSpeed && a.duckSpeed < n.duckSpeed && a.flyerSpeed < n.flyerSpeed);
+        a.onEvent = n.onEvent = nothing;
+        a.hens = n.hens = [];
+        a.flyers = n.flyers = [];
+        a.duck = n.duck = null;
+        a.update(1, idle);
+        n.update(1, idle);
+        assert.ok(a.time > n.time, "assist clock runs slower");
+    }
     // The loose duck homes in and kills.
     const g = new Game(8);
     g.onEvent = nothing;

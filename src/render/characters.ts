@@ -56,6 +56,8 @@ export interface PoseState {
     mode: Mode;
     /** Landing squash, 1 on touchdown easing to 0. */
     land: number;
+    /** Take-off stretch, 1 as the feet leave the ground easing to 0 (Harry only). */
+    lift?: number;
     /** Model units from the origin up to an anchor above (a spider's silk: 0 for none). */
     reach?: number;
 }
@@ -320,8 +322,11 @@ export function harryModel(): Character {
         to(torso.rotation, "z", lean, k);
         to(torso.position, "y", (6 + bob) * VOX, k);
         to(head.rotation, "y", look, blend(s.dt, 4));
-        const land = Math.min(1, Math.max(0, s.land));
-        root.scale.set(1 + 0.12 * land, (1 - 0.22 * land) * stretch, 1 + 0.12 * land);
+        const land = Math.min(1, Math.max(0, s.land)),
+            lift = Math.min(1, Math.max(0, s.lift ?? 0));
+        // Squash on landing, stretch tall and thin on take-off.
+        const wide = 1 + 0.12 * land - 0.08 * lift;
+        root.scale.set(wide, (1 - 0.22 * land + 0.16 * lift) * stretch, wide);
     };
     return {group, pose, h: 16};
 }
@@ -402,7 +407,8 @@ function fowl(o: Fowl): Character {
         pose: (s) => {
             const w2 = Math.sin(s.phase);
             if (s.mode === "eat") {
-                head.rotation.z = -1.0 + Math.sin(s.t * 16) * 0.35;
+                // Sharp pecks: the head snaps down to the grain and lifts back between them.
+                head.rotation.z = -0.6 - Math.max(0, Math.sin(s.t * 12)) ** 3 * 0.7;
                 head.position.x = (bx - 1) * VOX;
                 legs[0].rotation.z = legs[1].rotation.z = 0;
                 body.position.y = legH * VOX;
@@ -415,8 +421,10 @@ function fowl(o: Fowl): Character {
             // The head pecks forward and back with each stride.
             head.position.x = (bx - 1 + (moving ? Math.sin(s.phase * 2) * 0.9 : 0)) * VOX;
             head.rotation.z = moving ? Math.sin(s.phase * 2 + 1) * 0.1 : Math.sin(s.t * 1.7) * 0.06;
-            // Wings tucked, with a flutter on a hurried climb.
-            const f = s.mode === "climb" ? Math.sin(s.t * 26) * 0.5 : 0;
+            // Wings tucked, flapping hard on a climb (raised, beating) and a twitch now and then.
+            const climb = s.mode === "climb";
+            const twitch = Math.max(0, Math.sin(s.t * 0.9)) ** 24 * Math.sin(s.t * 30) * 0.3;
+            const f = climb ? 0.5 + Math.sin(s.t * 26) * 0.6 : twitch;
             wings[0].rotation.x = f;
             wings[1].rotation.x = -f;
         },

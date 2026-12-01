@@ -3,13 +3,14 @@
  *
  * Purpose
  *   Content as data. Each LevelSpec lists, tier by tier, where the platforms are, then ladders,
- *   eggs, grain, hens and lifts. parse() turns a spec into a Level: a 26 × 32 tile grid plus
+ *   eggs, grain, hens and lifts. parse() turns a spec into a Level: a 26 × 30 tile grid plus
  *   pixel positions for everything that moves or can be picked up.
  *
  * Operations
  *   - LEVELS: the eight specs (the 40-level game is these eight, five passes over).
- *   - parse(spec): builds the Level. Five platform tiers sit on rows 6, 12, 18, 24 and 30,
- *     six rows apart: five clear rows (40 px) between a floor and the one above, so a full
+ *   - parse(spec): builds the Level. Five platform tiers sit on rows 5, 11, 17, 23 and 29,
+ *     six rows apart: five clear rows (40 px) between a floor and the one above (and above
+ *     the top floor, under the top of the screen), so a full
  *     jump (24 px over Harry's 14 px) never touches the ceiling and always clears a creature. A ladder joins tier t to tier t+1: its top cell ('T') replaces the
  *     platform cell, the rest ('H') hang above the lower platform.
  *
@@ -30,11 +31,11 @@
  * See also: scripts/check.ts (reachability proof), core/physics.ts; CONTRIBUTING.md "4. Levels".
  */
 export const W = 26;
-export const H = 32;
+export const H = 30;
 export const CELL = 8;
 
 /** Rows of the five platform tiers. */
-export const TIER_ROWS = [6, 12, 18, 24, 30];
+export const TIER_ROWS = [5, 11, 17, 23, 29];
 
 type Span = [number, number];
 type At = [number, number]; // [column, tier]

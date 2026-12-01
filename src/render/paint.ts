@@ -9,8 +9,8 @@
  *   - seedOf(name): FNV-1a hash of a farm name, the seed for everything below.
  *   - canvasTex(size, paint, seed): a nearest-filtered, repeating canvas texture.
  *   - tileTextures(): the fixed plank, hay, chevron (lift) and cage-bar tiles (painted once).
- *   - rockTexture(style, seed): a 16 × 16 greyscale rock tile (tinted per block instance):
- *     mottled, strata, fractured, cobble or crystal.
+ *   - rockTexture(style, seed): a 16 × 16 greyscale platform tile (tinted per block instance), all
+ *     wood and hay, never stone: boards, beam, bale, crate or bark.
  *   - backdropTextures(theme, seed): the back wall, 16 px per cell, in three layers:
  *       1. the theme's sky, a smooth gradient, desaturated so the wall stays calm;
  *       2. a farm wall (theme.wall): vertical barn planks, clapboard, a hayloft's loose straw,
@@ -74,85 +74,86 @@ function bevel(g: Ctx) {
     g.fillRect(15, 0, 1, 16);
 }
 
-// ---- Rock tiles (16 × 16) ---------------------------------------------------------------------------
+// ---- Platform tiles (16 × 16): wood and hay, greyscale, tinted per farm ---------------------------
+
+/** Horizontal wood grain: streaks of light and dark across the tile, wrapping so it repeats. */
+function grain(g: Ctx, r: () => number, n: number, y0: number, y1: number) {
+    for (let i = 0; i < n; i++) {
+        g.fillStyle = grey(r() < 0.5 ? 140 + r() * 40 : 215 + r() * 40);
+        const y = y0 + Math.floor(r() * (y1 - y0)),
+            x = Math.floor(r() * 16);
+        g.fillRect(x, y, 4 + Math.floor(r() * 9), 1);
+        g.fillRect(x - 16, y, 4 + Math.floor(r() * 9), 1);
+    }
+}
 
 const ROCK: Record<RockStyle, (g: Ctx, r: () => number) => void> = {
-    mottled: (g, r) => {
-        g.fillStyle = grey(200);
+    boards: (g, r) => {
+        // Two planks with a seam between them and a nail at each end.
+        g.fillStyle = grey(195);
         g.fillRect(0, 0, 16, 16);
-        for (let i = 0; i < 14; i++) {
-            g.fillStyle = grey(140 + r() * 90);
-            g.fillRect(Math.floor(r() * 15), Math.floor(r() * 15), 2, 2);
-        }
-        speckle(g, r, 50, 150, 235);
+        grain(g, r, 14, 0, 16);
+        g.fillStyle = grey(95);
+        g.fillRect(0, 7, 16, 1);
+        g.fillStyle = grey(240);
+        g.fillRect(0, 8, 16, 1);
+        g.fillStyle = grey(70);
+        for (const [x, y] of [[2, 3], [13, 3], [2, 11], [13, 11]]) g.fillRect(x, y, 1, 1);
     },
-    strata: (g, r) => {
-        for (let y = 0; y < 16;) {
-            const h = 2 + Math.floor(r() * 3);
-            g.fillStyle = grey(150 + r() * 90);
-            g.fillRect(0, y, 16, h);
-            // A wobble: the band edge steps up or down a pixel here and there.
-            g.fillStyle = grey(130 + r() * 60);
-            for (let x = 0; x < 16; x += 3 + Math.floor(r() * 4)) g.fillRect(x, y, 2, 1);
-            y += h;
-        }
-        speckle(g, r, 25, 120, 230);
-    },
-    fractured: (g, r) => {
-        // Angular shards: each pixel takes the shade of its nearest seed; edges between shards darken.
-        const seeds = Array.from({ length: 6 }, () => [r() * 16, r() * 16, 150 + r() * 90]);
-        const near = (x: number, y: number) => {
-            let best = 0,
-                d0 = Infinity;
-            seeds.forEach(([sx, sy], i) => {
-                // Wrapped distance so the tile repeats seamlessly.
-                const dx = Math.min(Math.abs(x - sx), 16 - Math.abs(x - sx)),
-                    dy = Math.min(Math.abs(y - sy), 16 - Math.abs(y - sy)),
-                    d = dx * dx + dy * dy;
-                if (d < d0) ((d0 = d), (best = i));
-            });
-            return best;
-        };
-        for (let y = 0; y < 16; y++)
-            for (let x = 0; x < 16; x++) {
-                const i = near(x, y);
-                const edge = near(x + 1, y) !== i || near(x, y + 1) !== i;
-                g.fillStyle = grey(edge ? seeds[i][2] * 0.55 : seeds[i][2]);
-                g.fillRect(x, y, 1, 1);
-            }
-    },
-    cobble: (g, r) => {
-        g.fillStyle = grey(90);
+    beam: (g, r) => {
+        // One squared timber: long grain and a dark knot.
+        g.fillStyle = grey(185);
         g.fillRect(0, 0, 16, 16);
-        for (let i = 0; i < 7; i++) {
-            const x = r() * 16,
-                y = r() * 16,
-                rad = 2.5 + r() * 2.5;
-            g.fillStyle = grey(160 + r() * 80);
-            g.beginPath();
-            g.ellipse(x, y, rad, rad * (0.7 + r() * 0.3), r() * 3, 0, Math.PI * 2);
-            g.fill();
-            g.fillStyle = "rgba(255,255,255,0.25)";
-            g.fillRect(Math.floor(x - rad / 2), Math.floor(y - rad / 2), 2, 1);
-        }
+        grain(g, r, 22, 0, 16);
+        const kx = 3 + Math.floor(r() * 10),
+            ky = 4 + Math.floor(r() * 8);
+        g.fillStyle = grey(110);
+        g.fillRect(kx - 1, ky, 3, 1);
+        g.fillStyle = grey(80);
+        g.fillRect(kx, ky, 1, 1);
     },
-    crystal: (g, r) => {
-        g.fillStyle = grey(130);
+    bale: (g, r) => {
+        // A hay bale's side: packed straw strands and two dark twine bands.
+        g.fillStyle = grey(205);
         g.fillRect(0, 0, 16, 16);
-        // Facets: bright diagonal streaks of varying length, then a couple of glints.
-        for (let i = 0; i < 6; i++) {
+        for (let i = 0; i < 40; i++) {
+            g.fillStyle = grey(r() < 0.5 ? 150 + r() * 40 : 225 + r() * 30);
             const x = Math.floor(r() * 16),
                 y = Math.floor(r() * 16),
-                len = 3 + Math.floor(r() * 6),
-                v = 180 + r() * 75;
-            for (let k = 0; k < len; k++) {
-                g.fillStyle = grey(v - k * 6);
-                g.fillRect((x + k) % 16, (y + k) % 16, 1, 1);
-                g.fillStyle = grey(v * 0.7);
-                g.fillRect((x + k + 1) % 16, (y + k) % 16, 1, 1);
+                len = 2 + Math.floor(r() * 4),
+                up = r() < 0.5 ? 1 : -1;
+            for (let k = 0; k < len; k++) g.fillRect((x + k) % 16, (y + ((k * up) >> 1) + 16) % 16, 1, 1);
+        }
+        g.fillStyle = grey(100);
+        g.fillRect(4, 0, 1, 16);
+        g.fillRect(11, 0, 1, 16);
+    },
+    crate: (g, r) => {
+        // A crate face: a lighter frame and a diagonal brace across darker boards.
+        g.fillStyle = grey(165);
+        g.fillRect(0, 0, 16, 16);
+        grain(g, r, 8, 2, 14);
+        g.fillStyle = grey(225);
+        g.fillRect(0, 0, 16, 2);
+        g.fillRect(0, 14, 16, 2);
+        for (let k = 0; k < 12; k++) g.fillRect(2 + k, 13 - k, 2, 1);
+        g.fillStyle = grey(110);
+        g.fillRect(0, 2, 16, 1);
+        g.fillRect(0, 13, 16, 1);
+    },
+    bark: (g, r) => {
+        // A split log's bark: vertical furrows with a few lighter ridges.
+        g.fillStyle = grey(150);
+        g.fillRect(0, 0, 16, 16);
+        for (let x = 0; x < 16; x += 2 + Math.floor(r() * 3)) {
+            g.fillStyle = grey(85 + r() * 30);
+            let xx = x;
+            for (let y = 0; y < 16; y++) {
+                g.fillRect(xx % 16, y, 1, 1);
+                if (r() < 0.25) xx += r() < 0.5 ? 15 : 1;
             }
         }
-        speckle(g, r, 4, 250, 255);
+        speckle(g, r, 18, 190, 230);
     },
 };
 

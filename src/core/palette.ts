@@ -30,9 +30,11 @@
 import * as THREE from "three";
 import {rng} from "./random";
 
-export type RockStyle = "mottled" | "strata" | "fractured" | "cobble" | "crystal";
+/** Platform body texture: wood and hay (render/paint.ts). */
+export type RockStyle = "boards" | "beam" | "bale" | "crate" | "bark";
 export type BackStyle = "none" | "hills" | "beams" | "windows" | "bales" | "stars";
-export type MoteKind = "dust" | "spores" | "embers" | "drips" | "bubbles" | "glints";
+/** Ambient particles: dust drifting, pollen rising, chaff falling, fireflies blinking (fx/effects.ts). */
+export type MoteKind = "dust" | "pollen" | "chaff" | "fireflies";
 /** Back-wall surface, painted procedurally (seeded per farm) over the sky; "open" is sky alone. */
 export type WallStyle = "planks" | "clapboard" | "hay" | "plaster" | "open";
 
@@ -84,13 +86,13 @@ const WALLS: WallStyle[] = ["planks", "hay", "open", "open", "clapboard", "plast
 const ROWS: Row[] = [
     [
         "Hen House",
-        0x7a3a2a,
+        0x8a5a32,
         0xd9a05b,
         0xe0b878,
         0x5d6b78,
         0xffb35c,
         ["#0c1626", "#1d3557", "#4a4a6a", "#c97a3e", "#1a120a"],
-        "mottled",
+        "boards",
         "beams",
         "dust",
         0xffd0a0,
@@ -99,105 +101,105 @@ const ROWS: Row[] = [
     ],
     [
         "Barn Loft",
-        0x8a6a3e,
+        0x9a6a3a,
         0xe0c07a,
         0xe8d090,
         0x5a5a7a,
         0xffe07a,
         ["#140c04", "#3d2a0a", "#8a5a1a", "#e0a040", "#1a1206"],
-        "strata",
+        "bale",
         "bales",
-        "dust",
+        "chaff",
         0xfff0c0,
         0xfff0d0,
         0x4a3a20,
     ],
     [
         "Lift Off",
-        0x2e3a5a,
+        0x6a5444,
         0x7a9ad0,
         0xa0b8e0,
         0x6a5a48,
         0x7ad7ff,
         ["#030814", "#0b1d3d", "#1f4a7a", "#5a8fc0", "#06101e"],
-        "fractured",
+        "crate",
         "stars",
-        "glints",
+        "fireflies",
         0xffe2a0,
         0xc8d4ff,
         0x2a3040,
     ],
     [
         "Crossroads",
-        0x3f5a35,
+        0x7a6a3a,
         0x8cbf5a,
         0xb8dc88,
         0x5a4d6b,
         0xb6ff6a,
         ["#030d06", "#0d2a14", "#24552a", "#6a9a3a", "#081208"],
-        "cobble",
+        "beam",
         "hills",
-        "spores",
+        "pollen",
         0xe0ff90,
         0xd0ffc0,
         0x203020,
     ],
     [
         "Ladder Maze",
-        0x2e4a4a,
+        0x5e4a38,
         0x8ac0a0,
         0xb8e0c8,
         0x4a6b5a,
         0x7affd0,
         ["#06141a", "#0e2e3a", "#1f5a5e", "#5a9a8a", "#08161a"],
-        "mottled",
+        "boards",
         "beams",
-        "spores",
+        "pollen",
         0xc0ff6a,
         0xc8f0e0,
         0x182a28,
     ],
     [
         "Pit Stop",
-        0x4a3a32,
+        0x6a4428,
         0x9a6a4a,
         0xc89a70,
         0x5a6a6a,
         0xff9a5a,
         ["#080404", "#1e100c", "#3a2018", "#6a3a22", "#0c0606"],
-        "cobble",
+        "bark",
         "bales",
-        "spores",
+        "chaff",
         0xa0d0ff,
         0xf0c8b0,
         0x2a1a14,
     ],
     [
         "Skyway",
-        0x4a5260,
+        0x8a8478,
         0xd0dcf0,
         0xe8f0ff,
         0x6a5a48,
         0xd0e8ff,
         ["#04060c", "#10203a", "#2a4a6a", "#d0905a", "#080a14"],
-        "crystal",
+        "crate",
         "stars",
-        "glints",
+        "fireflies",
         0xe8f0ff,
         0xe0e8ff,
         0x202838,
     ],
     [
         "Coop de Grace",
-        0x4a1a22,
+        0x7a2e22,
         0xe0b040,
         0xf0d070,
         0x3a3a52,
         0xffd040,
         ["#0a0818", "#1c1840", "#3e2f5a", "#c08a3a", "#120c08"],
-        "crystal",
+        "beam",
         "windows",
-        "embers",
+        "fireflies",
         0xffd060,
         0xffd0a0,
         0x400a14,
@@ -223,10 +225,9 @@ export const THEMES: Theme[] = ROWS.map(
     })
 );
 
-const ROCK_STYLES: RockStyle[] = ["mottled", "strata", "fractured", "cobble", "crystal"];
+const ROCK_STYLES: RockStyle[] = ["boards", "beam", "bale", "crate", "bark"];
 const BACK_STYLES: BackStyle[] = ["none", "hills", "beams", "windows", "bales", "stars"];
-/** Generated farms pick from the airy motes only (no cave drips or bubbles). */
-const MOTES: MoteKind[] = ["dust", "spores", "embers", "glints"];
+const MOTES: MoteKind[] = ["dust", "pollen", "chaff", "fireflies"];
 const WALL_STYLES: WallStyle[] = ["planks", "clapboard", "hay", "plaster", "open"];
 
 /** A seeded theme for every farm without a hand-built one: its own hue, styles and motes. */
@@ -243,7 +244,8 @@ function generatedTheme(n: number): Theme {
     const bh = h + (r() - 0.5) * 0.15;
     return {
         name: `Farm ${n + 1}`,
-        rock: hex(h, sat * 0.6, 0.16 + r() * 0.1),
+        // Platforms are wood: a brown whatever the farm's hue, a little warmer or greyer per farm.
+        rock: hex(0.06 + (r() - 0.5) * 0.05, 0.25 + r() * 0.25, 0.22 + r() * 0.1),
         ledge: hex(h + 0.04, sat, 0.55 + r() * 0.15),
         crumble: hex(h, sat * 0.6, 0.4),
         belt: hex(h + 0.5, 0.15, 0.4),

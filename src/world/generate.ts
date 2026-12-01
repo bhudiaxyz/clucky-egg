@@ -21,7 +21,7 @@
  *
  * Highlights
  *   - Seeds: n * 7919 + seed * 104729 + attempt, run through the shared mulberry32.
- *   - Every platform keeps a clear cage corner (rows 0-4, columns 0-4) because tier 0 is row 6.
+ *   - Every platform keeps a clear cage corner (rows 0-4, columns 0-4) because tier 0 is row 5.
  *
  * See also: core/difficulty.ts, world/solver.ts, world/levels.ts; CONTRIBUTING.md "7. Generation and difficulty".
  */

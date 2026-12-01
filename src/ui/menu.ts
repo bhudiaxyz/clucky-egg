@@ -163,10 +163,10 @@ export const HOWTO = `
 <ol class="howto">
   <li><b>Collect all twelve eggs.</b> They glint. The count is in the bottom bar; take the last one to clear the farm.</li>
   <li><b>Gobble the grain</b> for 50 points. Taking a pile freezes the bonus clock for a moment, but the first creature to reach a pile eats it.</li>
-  <li><b>Beat the clock.</b> The bonus ticks down all the time; run out and you lose a life. What's left when you clear a farm is added to your score.</li>
+  <li><b>Beat the clock.</b> The bonus ticks down all the time, and the sky turns from dawn to dusk as it drains; run out and you lose a life. What's left when you clear a farm is added to your score.</li>
   <li><b>Climb ladders, ride lifts.</b> Platforms are solid, so ladders are the only way up. Jump with up held (or press it mid-air) to leap onto a ladder you pass. A lift wraps from the top of the screen back to the bottom: don't ride it into the ceiling.</li>
   <li><b>Jumps are committed.</b> Choose your direction before you leave the ground. A jump clears any creature, with room to spare under the floor above. You can fall any distance, but not out of the bottom of the screen.</li>
-  <li><b>Mind the farm.</b> Hens and every other creature hurt on touch. After the first eight farms the Mother Duck breaks loose; later still come extra hens, bugs on the wing, and faster everything.</li>
+  <li><b>Mind the farm.</b> Hens and every other creature hurt on touch. After the first eight farms the Mother Duck breaks loose; later still come extra hens, bugs on the wing, and faster everything. After a lost life you blink for a moment, and nothing can touch you. Too hard? Turn on <b>Assist</b> in the main menu for slower creatures and a slower clock.</li>
 </ol>`;
 
 const MOVES = {walk: "patrols a platform", fly: "sweeps the air", boss: "flies at you"};
@@ -184,7 +184,7 @@ const CAST: Slide[] = [
         id: "harry",
         name: "Harry (you)",
         meta: "hen-house farmer",
-        blurb: "Walks, climbs and jumps. The lamp over his head dims and gutters as the bonus clock runs low.",
+        blurb: "Straw hat, flannel shirt, wellies. Walks, climbs, jumps, and leaps onto ladders; a ▲ or ▼ over his head shows when one is in reach.",
     },
     ...ALL_CREATURES.map((c) => ({
         id: c.id,

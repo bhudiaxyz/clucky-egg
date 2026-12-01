@@ -31,9 +31,9 @@
  * CONTRIBUTING.md "3. Architecture" and "10. UI, menus and progress".
  */
 import "./styles.css";
-import {Game, type GameEvent, type Mode} from "./core/game";
+import {CLEAR_TIME, Game, type GameEvent, type Mode} from "./core/game";
 import {applyUiColors, COLORS} from "./core/palette";
-import {markHelpSeen, record, save} from "./core/save";
+import {bestFor, markHelpSeen, record, save, toggleAssist} from "./core/save";
 import {isMuted, setMusicIntensity, sfx, toggleMute, unlock} from "./fx/audio";
 import {clearInput, HELP, isTouch, pollPads, readInput, setPadHandler, setupInput} from "./player/input";
 import {detectTier, Governor, TIER_SETTINGS, type TierSettings} from "./render/tier";
@@ -58,6 +58,8 @@ import {
 
 const IDLE = {left: false, right: false, up: false, down: false, jump: false};
 const ATTRACT_SECONDS = 6;
+/** Seconds before a cleared farm gives way that the barn doors start to close (their transition is 0.4 s). */
+const DOORS_LEAD = 0.5;
 /** Menu focus directions (dx, dy) for arrow keys and pad d-pad / stick. */
 const PAD_DIRS: Record<string, [number, number]> = {up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0]};
 const ARROWS: Record<string, [number, number]> = {
@@ -156,7 +158,18 @@ function watchHud() {
     ro.observe(bottom);
 }
 
+const doors = $("#doors");
+let doorsShut = false;
+
+/** Barn doors shut or open, touching the DOM only on a change (it runs every frame). */
+function shutDoors(shut: boolean) {
+    if (shut === doorsShut) return;
+    doorsShut = shut;
+    doors.classList.toggle("shut", shut);
+}
+
 function showMenu() {
+    shutDoors(false);
     game = null;
     paused = false;
     body.classList.remove("playing");
@@ -164,7 +177,8 @@ function showMenu() {
     $("#hud").hidden = true;
     hideIntro();
     $("#boot").classList.add("ready");
-    $(".ls-best").textContent = save.best ? `Best ${save.best}` : "";
+    const best = bestFor(save.assist);
+    $(".ls-best").textContent = best ? `Best ${best}${save.assist ? " (assist)" : ""}` : "";
     const begin = (n: number, mode: Mode = "classic") => () => (save.seenHelp ? startRun(n, mode) : howTo(() => startRun(n, mode)));
     renderMainMenu([
         ...(save.reached > 0
@@ -174,6 +188,11 @@ function showMenu() {
         {label: "Random farm", hint: "endless", action: begin(0, "random")},
         {label: "Level select", disabled: save.reached === 0, action: levelSelect},
         {label: "How to play", action: () => howTo()},
+        {
+            label: save.assist ? "Assist: on" : "Assist: off",
+            hint: "easier",
+            action: () => (toggleAssist(), showMenu()),
+        },
         {label: isMuted() ? "Sound: off" : "Sound: on", action: () => (toggleMute(), showMenu())},
     ]);
 }
@@ -215,7 +234,7 @@ function startRun(n: number, mode: Mode = "classic") {
     runMode = mode;
     // Random farm: a new seed each run, so no two runs share their farms.
     runSeed = mode === "random" ? Math.floor(Math.random() * 1e6) : 0;
-    game = new Game(n, {mode, seed: runSeed});
+    game = new Game(n, {mode, seed: runSeed, assist: save.assist});
     game.onEvent = onEvent;
     shownN = -1;
     paused = false;
@@ -251,7 +270,7 @@ function onEvent(e: GameEvent) {
     if (e === "land" || e === "jump") view.burst(hx, h.y + 14, COLORS.dust, e === "land" ? 8 : 5, 1.4, 1);
     if (e === "extra") message("Extra life!");
     if (e === "clear") {
-        record(g.score, g.n + 1);
+        record(g.score, g.n + 1, g.assist);
         for (let i = 0; i < 12; i++) {
             const egg = g.level.eggs[i];
             if (egg) view.burst(egg.x, egg.y, COLORS.eggCycle[i % 5], 12, 3);
@@ -259,7 +278,7 @@ function onEvent(e: GameEvent) {
         message(`Farm cleared! Bonus ${Math.floor(g.time)}`, 2200);
     }
     if (e === "over") {
-        record(g.score, g.n);
+        record(g.score, g.n, g.assist);
         showPause("over");
     }
 }
@@ -273,7 +292,7 @@ function showPause(kind: "pause" | "over") {
     $("#pause-title").textContent = kind === "over" ? "Game over" : "Paused";
     $("#pause .p-score").textContent =
         kind === "over"
-            ? `Score ${g.score} · best ${Math.max(save.best, g.score)} · reached level ${g.n + 1}`
+            ? `Score ${g.score} · best ${Math.max(bestFor(g.assist), g.score)} · reached level ${g.n + 1}${g.assist ? " · assist" : ""}`
             : `${g.n + 1}. ${g.level.name} · score ${g.score}`;
     renderButtons($("#pause nav"), [
         ...(kind === "over"
@@ -328,6 +347,8 @@ function frame(now: number) {
     if (game) {
         if (!paused) game.update(dt, readInput());
         else pollPads();
+        // Barn doors swing shut over a cleared farm's last moments and open on the next.
+        shutDoors(game.phase === "clear" && game.phaseT > CLEAR_TIME - DOORS_LEAD);
         if (game.n !== shownN) {
             shownN = game.n;
             governor.reset();
@@ -340,9 +361,9 @@ function frame(now: number) {
                 game.flyers.length && "bugs on the wing",
             ].filter(Boolean);
             showIntro(game.n, lv.name, [`${lv.time / 10} s bonus`, ...feats].join(" · "), game.mode);
-            record(game.score, game.n);
+            record(game.score, game.n, game.assist);
         }
-        drawHud(game, save.best);
+        drawHud(game, bestFor(game.assist));
         const f = game.time / game.level.time;
         setMusicIntensity(game.phase === "play" ? (0.4 - f) / 0.4 : 0);
     } else {

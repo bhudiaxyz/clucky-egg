@@ -40,8 +40,9 @@ import {UnrealBloomPass} from "three/examples/jsm/postprocessing/UnrealBloomPass
 import {OutputPass} from "three/examples/jsm/postprocessing/OutputPass.js";
 import {GTAOPass} from "three/examples/jsm/postprocessing/GTAOPass.js";
 import {RoundedBoxGeometry} from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import {mergeGeometries} from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import {CAGE, DEAD_TIME, type Game} from "../core/game";
-import {BODY_H, BODY_W, LIFT_W} from "../core/physics";
+import {BODY_H, BODY_W, ladderAt, LIFT_W, overlapsSolid} from "../core/physics";
 import {creatureInfo} from "../core/creatures";
 import {COLORS, hdr, type Theme, themeFor} from "../core/palette";
 import {rng} from "../core/random";
@@ -73,12 +74,19 @@ const BACKDROP_BRIGHTNESS = 0.5;
 const BACKDROP_GLOW = 0.25;
 /** Bloom strength (all glows). Kept modest so the level reads clearly, not hazily. */
 const BLOOM_STRENGTH = 0.45;
-/** HDR strength of the thin glowing strip along every platform top (1 = just under bloom). */
-const EDGE_GLOW = 1.05;
+/** The pale straw lip along every platform top: the plank colour this far toward white. Not HDR: it never blooms. */
+const LIP_LIGHT = 0.3;
+/** Dusk at an empty clock: the sky's tint and the ambient light's share (it eases in as the bonus drains). */
+const DUSK = new THREE.Color(0.62, 0.42, 0.6);
+const DUSK_AMBIENT = 0.6;
+/** Seconds a take-off stretch takes to settle. */
+const TAKEOFF = 0.16;
 /** HDR strength of the eggs (bloom picks up anything above 1). */
 const EGG_GLOW = 1.5;
 /** Seconds a landing squash takes to spring back. */
 const LAND_SQUASH = 0.18;
+/** Respawn grace blink rate (Hz). */
+const GRACE_BLINK = 10;
 /** Harry's glow: the warm halo point light around him. */
 const LAMP_GLOW = 0.75;
 /** Idle 3D sway (radians) of creatures and food: a slow turn and tilt so they read as solid voxels. */
@@ -127,6 +135,15 @@ export class View {
     private harryFace = FACE_R;
     private wasGround = true;
     private landAt = -Infinity;
+    private wasRising = false;
+    private takeoffAt = -Infinity;
+    /** The back wall's material (tinted toward dusk as the clock drains) and the ambient's base strength. */
+    private backMat!: THREE.MeshStandardMaterial;
+    private hemiBase = 1.5;
+    /** Per lift: its underside strip's material (flashes red near the ceiling). */
+    private liftGlows: THREE.MeshBasicMaterial[] = [];
+    /** ▲ / ▼ ladder prompt over Harry. */
+    private prompt!: { up: THREE.Mesh; down: THREE.Mesh };
     private theme!: Theme;
     private m4 = new THREE.Matrix4();
     private ao?: GTAOPass;
@@ -184,6 +201,8 @@ export class View {
         this.harry = harryModel();
         this.harryBlob = this.makeBlob(0.85);
         this.scene.add(this.harry.group, this.harryBlob);
+        this.prompt = ladderPrompt();
+        this.scene.add(this.prompt.up, this.prompt.down);
         this.effects = new Effects(this.scene, ts.particles);
 
         // HDR (half-float) target where the GPU can render to it; some older Android GPUs can't, and
@@ -310,6 +329,10 @@ export class View {
         g.lifts.forEach((l, i) => {
             const v = this.liftViews[i];
             if (v) v.position.set(l.x / 8 + LIFT_W / 16, H - l.y / 8, 0);
+            // About a second from carrying a rider into something solid: the underside flashes red.
+            const near = overlapsSolid(g.level.tiles, l.x + 1, l.y - BODY_H - 22, LIFT_W - 2, 22);
+            const m = this.liftGlows[i];
+            if (m) m.color.copy(hdr(near && Math.floor(t * 8) % 2 ? COLORS.lampDanger : COLORS.liftGlow, near ? 2.4 : 1.8));
         });
 
         this.eggs.forEach((m, i) => {
@@ -381,9 +404,13 @@ export class View {
         // Seconds since a death (Harry tumbles for TUMBLE of the DEAD_TIME).
         const since = g.phase === "dead" ? g.phaseT : Infinity;
         const show = !g.demo && (g.phase === "play" || g.phase === "clear" || since < TUMBLE);
-        hg.visible = show;
+        // Respawn grace: Harry blinks while creatures can't touch him.
+        hg.visible = show && !(g.grace > 0 && Math.floor(g.grace * GRACE_BLINK) % 2);
         this.harryBlob.visible = show;
-        const doomed = playing && g.time / g.level.time < 0.12;
+        // The sky slides from dawn toward dusk as the bonus clock drains (the clock, read at a glance).
+        const dusk = playing || g.phase === "clear" ? 1 - Math.min(1, Math.max(0, g.time / g.level.time)) : 0;
+        this.backMat.color.setScalar(BACKDROP_BRIGHTNESS).lerp(DUSK.clone().multiplyScalar(BACKDROP_BRIGHTNESS), dusk);
+        this.hemi.intensity = this.hemiBase * (1 - (1 - DUSK_AMBIENT) * dusk);
         let x = W / 2,
             y = H / 2;
         if (show) {
@@ -412,6 +439,10 @@ export class View {
             if (t < this.landAt) this.landAt = -Infinity;
             if (ground && !this.wasGround) this.landAt = t;
             this.wasGround = ground;
+            const rising = b.mode === "air" && b.vy < 0;
+            if (t < this.takeoffAt) this.takeoffAt = -Infinity;
+            if (rising && !this.wasRising) this.takeoffAt = t;
+            this.wasRising = rising;
             const moving = (this.lastX ?? b.x) !== b.x;
             const mode: Mode =
                 since < TUMBLE
@@ -429,16 +460,21 @@ export class View {
                                     : "fall";
             this.lastX = b.x;
             const land = Math.min(1, Math.max(0, 1 - (t - this.landAt) / LAND_SQUASH));
-            this.harry.pose({dt, t, phase: b.dist * STRIDE, mode: mode, land});
-            // The lamp dims and (motion allowing) gutters as the clock runs down.
-            const f = Math.max(0, g.time / g.level.time);
-            if (playing && f < 0.2) power *= (0.45 + 2.75 * f) * (REDUCED_MOTION ? 1 : 0.75 + 0.25 * Math.sin(t * 31) * Math.sin(t * 7.7));
+            const lift = Math.min(1, Math.max(0, 1 - (t - this.takeoffAt) / TAKEOFF));
+            this.harry.pose({dt, t, phase: b.dist * STRIDE, mode: mode, land, lift});
+            // A warm fill that follows Harry, so he reads against the darker farms.
             this.lamp.position.set(x + (b.face > 0 ? 0.3 : -0.3), y + 1.9 * HARRY_SCALE, 1.4);
             this.lamp.intensity = 9 * LAMP_GLOW * power;
         } else {
             this.lamp.intensity = g.demo ? 0 : this.lamp.intensity * 0.9;
         }
-        this.lamp.color.setHex(doomed && Math.floor(t * 12) % 2 ? COLORS.lampDanger : COLORS.lampLight);
+        // ▲ / ▼ over Harry when a ladder is in reach (in play, not mid-tumble).
+        const near = show && playing && since >= TUMBLE ? ladderAt(g.level.tiles, b) : 0;
+        const bob = REDUCED_MOTION ? 0 : Math.sin(t * 6) * 0.06;
+        this.prompt.up.visible = (near & 1) > 0;
+        this.prompt.down.visible = (near & 2) > 0;
+        this.prompt.up.position.set(x, y + 2.35 + bob, 0.6);
+        this.prompt.down.position.set(x, y - 0.35 - bob, 0.6);
 
         // Camera drifts a little toward Harry so the diorama shows its depth.
         if (!REDUCED_MOTION) {
@@ -541,6 +577,7 @@ export class View {
         const backTex = backdropTextures(th, seed);
         this.farmTex = [rockTex, backTex.map, backTex.glow];
         this.hemi.color.setHex(th.sky);
+        this.hemi.intensity = this.hemiBase;
         this.hemi.groundColor.setHex(th.ground);
         this.effects.motes(th.motes, th.mote, Math.round(this.ts.particles / 8));
         const tiles = lv.tiles;
@@ -554,17 +591,15 @@ export class View {
         const jitterR = rng(g.n * 31 + 7);
 
         // Backdrop: the farm's sky, a painted wall and a feature layer.
-        const back = new THREE.Mesh(
-            new THREE.PlaneGeometry(W, H),
-            new THREE.MeshStandardMaterial({
+        this.backMat = new THREE.MeshStandardMaterial({
                 map: backTex.map,
                 color: new THREE.Color().setScalar(BACKDROP_BRIGHTNESS),
                 emissive: 0xffffff,
                 emissiveMap: backTex.glow,
                 emissiveIntensity: BACKDROP_GLOW,
                 roughness: 1,
-            })
-        );
+            });
+        const back = new THREE.Mesh(new THREE.PlaneGeometry(W, H), this.backMat);
         back.position.set(W / 2, H / 2, -DEPTH / 2 - 0.02);
         back.receiveShadow = this.ts.shadowMap > 0;
         this.level.add(back);
@@ -626,12 +661,12 @@ export class View {
         });
         this.level.add(shadows(rails), shadows(rungs));
 
-        // Neon edge strips on every surface you can stand on.
+        // A pale straw lip along every surface you can stand on (lit, not glowing).
         const tops: number[] = [];
         for (let i = W; i < tiles.length; i++) if ("#T".includes(tiles[i]) && at(i % W, Math.floor(i / W) - 1) !== "#") tops.push(i);
         const strips = new THREE.InstancedMesh(
             new THREE.BoxGeometry(1.02, 0.05, 0.05),
-            new THREE.MeshBasicMaterial({color: hdr(th.glow, EDGE_GLOW), toneMapped: false}),
+            new THREE.MeshBasicMaterial({color: new THREE.Color(th.ledge).lerp(new THREE.Color(0xffffff), LIP_LIGHT).multiplyScalar(0.8)}),
             Math.max(1, tops.length)
         );
         strips.count = tops.length;
@@ -642,6 +677,7 @@ export class View {
         this.level.add(strips);
 
         // Lifts: a chevron slab with a glowing underside, and a faint column showing its path.
+        this.liftGlows = [];
         this.liftViews = lv.lifts.map((l) => {
             const grp = new THREE.Group();
             const slab = new THREE.Mesh(
@@ -660,6 +696,7 @@ export class View {
                 new THREE.MeshBasicMaterial({color: hdr(COLORS.liftGlow, 1.8), toneMapped: false})
             );
             glow.position.set(0, -0.02, 0.48);
+            this.liftGlows.push(glow.material);
             grp.add(shadows(slab), glow);
             this.level.add(grp);
             const lane = new THREE.Mesh(
@@ -781,4 +818,19 @@ function blobTexture() {
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
     return t;
+}
+
+/** The ladder prompt: a voxel chevron pointing up, and its mirror pointing down. */
+function ladderPrompt() {
+    const mat = new THREE.MeshBasicMaterial({color: hdr(COLORS.cageGlow, 1.1), toneMapped: false});
+    const chevron = (dir: 1 | -1) => {
+        const parts: THREE.BufferGeometry[] = [];
+        // Five cubes in a ^ (or v): the tip, then two either side a step back.
+        for (const [cx, cy] of [[0, 0], [-1, -1], [1, -1], [-2, -2], [2, -2]])
+            parts.push(new THREE.BoxGeometry(0.11, 0.11, 0.11).translate(cx * 0.11, cy * 0.11 * dir, 0));
+        const m = new THREE.Mesh(mergeGeometries(parts), mat);
+        m.visible = false;
+        return m;
+    };
+    return {up: chevron(1), down: chevron(-1)};
 }
