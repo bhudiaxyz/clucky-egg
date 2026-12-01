@@ -56,6 +56,8 @@ const DEPTH = 1.2; // block depth (z)
 /** Harry's voxel model is drawn at 85% of his 1 × 2 cell box, from the feet. */
 const HARRY_SCALE = 0.85;
 const FOV = 30;
+/** World units of breathing room around the farm when framing it (both axes). */
+const FRAME_PAD = 1;
 /** Seconds Harry tumbles (hops, spins, shrinks) after a death before vanishing. */
 const TUMBLE = 0.9;
 /** How far (world units) the camera drifts toward Harry, for parallax. */
@@ -137,6 +139,8 @@ export class View {
     private blobTex = blobTexture();
     private harryBlob!: THREE.Mesh;
     private lastX: number | undefined;
+    /** HUD cover in px, [top, bottom], from setInsets. */
+    private insets: [number, number] = [0, 0];
 
     constructor(
         host: HTMLElement,
@@ -213,6 +217,13 @@ export class View {
     onContextLost = () => {
     };
 
+    /** Pixels the HUD covers at the top and bottom of the host (0 while it is hidden); reframes. */
+    setInsets(top: number, bottom: number) {
+        if (Math.abs(top - this.insets[0]) < 1 && Math.abs(bottom - this.insets[1]) < 1) return;
+        this.insets = [top, bottom];
+        this.resize();
+    }
+
     resize() {
         const host = this.renderer.domElement.parentElement!;
         const w = Math.max(1, host.clientWidth),
@@ -226,13 +237,18 @@ export class View {
         this.composer.setSize(w, h);
         const aspect = w / h;
         this.camera.aspect = aspect;
-        // Frame the farm plus room for the HUD bars above and below.
+        // Fit the farm into the band the HUD bars leave free (setInsets), and centre it there, so it
+        // sits mid-screen between the bars in portrait and landscape alike.
+        const top = Math.min(this.insets[0], h * 0.3),
+            bottom = Math.min(this.insets[1], h * 0.3);
         const tan = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
-        const needH = H + 3.6,
-            needW = W + 1;
+        const needH = ((H + FRAME_PAD) * h) / (h - top - bottom),
+            needW = W + FRAME_PAD;
         const dist = Math.max(needH / 2 / tan, needW / 2 / (tan * aspect));
-        this.camBase.set(W / 2, H / 2 + dist * 0.06, dist);
-        this.camLook.set(W / 2, H / 2 - 0.1, 0);
+        // Raise the camera by half the top / bottom imbalance (px → world units at the farm).
+        const shift = ((top - bottom) / 2) * ((2 * dist * tan) / h);
+        this.camBase.set(W / 2, H / 2 + shift + dist * 0.06, dist);
+        this.camLook.set(W / 2, H / 2 + shift - 0.1, 0);
         this.camera.position.copy(this.camBase).add(this.camDrift);
         this.camera.lookAt(this.camLook);
         this.camera.updateProjectionMatrix();

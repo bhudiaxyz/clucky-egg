@@ -120,6 +120,7 @@ async function startup() {
     settings = TIER_SETTINGS[tier];
     view = new View($("#app"), settings);
     governor = new Governor(() => view.degrade());
+    watchHud();
     view.onContextLost = () => {
         if (game && !paused && game.phase !== "over") showPause("pause");
     };
@@ -133,6 +134,26 @@ async function startup() {
     await step(STEPS.length);
     requestAnimationFrame(frame);
     showMenu();
+}
+
+/**
+ * Tell the view how much of the screen the HUD's top and bottom bars cover, so it centres the
+ * farm in the space between them. The bars resize with the viewport and vanish while #hud is
+ * hidden (menus: 0, the farm centres on the whole screen), and each change refires the observer.
+ */
+function watchHud() {
+    const hud = $("#hud"),
+        top = $(".h-top"),
+        bottom = $(".h-bottom");
+    const measure = () => {
+        const r = hud.getBoundingClientRect(),
+            t = top.getBoundingClientRect(),
+            b = bottom.getBoundingClientRect();
+        view.setInsets(t.height ? t.bottom - r.top + 4 : 0, b.height ? r.bottom - b.top + 4 : 0);
+    };
+    const ro = new ResizeObserver(measure);
+    ro.observe(top);
+    ro.observe(bottom);
 }
 
 function showMenu() {
