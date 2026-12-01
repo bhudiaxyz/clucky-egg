@@ -23,7 +23,7 @@
  *   main.ts: const view = new View(app, TIER_SETTINGS[tier]); view.sync(game, dt) each frame.
  *
  * Highlights
- *   - Game px → world: x / 8 and 24 − y / 8 (y flips: the game counts rows downward).
+ *   - Game px → world: x / 8 and H − y / 8 (y flips: the game counts rows downward).
  *   - Neon materials use toneMapped: false with HDR colours, so they alone cross the bloom
  *     threshold: eggs, edge strips, lift lights, the duck's eyes, sparks.
  *   - Textures are painted at runtime into tiny canvases with nearest filtering: no image files.
@@ -31,7 +31,7 @@
  *   - A respawn after a death keeps the same Level, so nothing is rebuilt but the creatures;
  *     per-frame state (eggs, grain, lifts) is all read from the Game.
  *
- * See also: core/game.ts, core/palette.ts, fx/effects.ts, render/tier.ts; DESIGN.md "9. Rendering".
+ * See also: core/game.ts, core/palette.ts, fx/effects.ts, render/tier.ts; CONTRIBUTING.md "9. Rendering".
  */
 import * as THREE from "three";
 import {EffectComposer} from "three/examples/jsm/postprocessing/EffectComposer.js";
@@ -53,8 +53,8 @@ import {eggGeometry, seedPileGeometry} from "./props";
 import {type Character, duckModel, harryModel, type Mode, modelFor} from "./characters";
 
 const DEPTH = 1.2; // block depth (z)
-/** Harry is drawn at 85% of his 1 × 2 cell box, from the feet. */
-const SPRITE = 0.85;
+/** Harry's voxel model is drawn at 85% of his 1 × 2 cell box, from the feet. */
+const HARRY_SCALE = 0.85;
 const FOV = 30;
 /** Seconds Harry tumbles (hops, spins, shrinks) after a death before vanishing. */
 const TUMBLE = 0.9;
@@ -65,10 +65,10 @@ const REDUCED_MOTION = matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** Facing angles: a turn eases from one to the other through facing the camera. */
 const FACE_R = -0.45,
     FACE_L = -Math.PI + 0.45;
-/** Back wall brightness (it sits behind the play, so it stays dimmer than platforms and sprites). */
+/** Back wall brightness (it sits behind the play, so it stays dimmer than platforms and characters). */
 const BACKDROP_BRIGHTNESS = 0.5;
 /** Strength of the back wall's glowing features (stars, veins). */
-const BACKDROP_GLOW = 0.35;
+const BACKDROP_GLOW = 0.25;
 /** Bloom strength (all glows). Kept modest so the level reads clearly, not hazily. */
 const BLOOM_STRENGTH = 0.45;
 /** HDR strength of the thin glowing strip along every platform top (1 = just under bloom). */
@@ -79,6 +79,8 @@ const EGG_GLOW = 1.5;
 const LAND_SQUASH = 0.18;
 /** Harry's glow: the warm halo point light around him. */
 const LAMP_GLOW = 0.75;
+/** Idle 3D sway (radians) of creatures and food: a slow turn and tilt so they read as solid voxels. */
+const SWAY = REDUCED_MOTION ? 0 : 0.14;
 /** Walk cycle radians per game px moved. */
 const STRIDE = 0.35;
 /** Creature height in cells at most; small ones are drawn up to this much bigger than life. */
@@ -297,13 +299,17 @@ export class View {
         this.eggs.forEach((m, i) => {
             m.visible = g.eggs[i];
             if (!m.visible) return;
-            m.rotation.y = t * 2 + i;
+            // A slow spin under a precessing two-axis wobble: the egg rocks on its base as it turns.
+            m.rotation.y = t * 1.2 + i;
+            m.rotation.x = Math.cos(t * 1.3 + i * 0.7) * SWAY * 1.2;
+            m.rotation.z = Math.sin(t * 1.7 + i) * SWAY * 1.2;
             m.position.y = (m.userData.y as number) + Math.sin(t * 3 + i) * 0.05;
             const cyc = COLORS.eggCycle;
             (m.material as THREE.MeshBasicMaterial).color.copy(hdr(cyc[(Math.floor(t * 5) + i) % cyc.length], EGG_GLOW));
         });
         this.piles.forEach((m, i) => {
             m.visible = g.seeds[i];
+            m.rotation.y = Math.sin(t * 0.6 + i * 1.3) * SWAY * 3;
         });
 
         // The cage: bars lift once the duck is loose.
@@ -319,6 +325,7 @@ export class View {
             else this.duckV.group.position.set(d.x / 8, H - d.y / 8 - 0.75, 0);
             const want = caged ? FACE_R + 0.4 : d.vx >= 0 ? FACE_R : FACE_L;
             this.duckV.group.rotation.y += (want - this.duckV.group.rotation.y) * Math.min(1, dt * 8);
+            this.duckV.group.rotation.x = Math.sin(t * 1.9) * SWAY;
             this.duckV.pose({dt, t, phase: 0, mode: caged ? "idle" : "walk", land: 0});
             this.placeBlob(this.duckBlob, g.level.tiles, d.x / 8, H - d.y / 8 - 0.75);
             this.duckBlob.visible = this.duckBlob.visible && !caged;
@@ -332,8 +339,11 @@ export class View {
             v.group.position.set(h.x / 8, H - h.feet / 8, 0);
             const want = h.mode === "climb" ? 0 : h.dir > 0 ? FACE_R : FACE_L;
             v.face += (want - v.face) * turn;
-            v.group.rotation.y = v.face;
-            v.group.rotation.z = h.mode === "eat" ? Math.sin(t * 14 + i) * 0.1 : 0;
+            // Not on a ladder: a slow turn toward and away from the camera, and a lean into the stride.
+            const sway = h.mode === "climb" ? 0 : SWAY;
+            v.group.rotation.y = v.face + Math.sin(t * 1.1 + i * 1.7) * sway;
+            v.group.rotation.x = Math.sin(t * 0.8 + i) * sway * 0.5;
+            v.group.rotation.z = h.mode === "eat" ? Math.sin(t * 14 + i) * 0.1 : -sway * 0.35;
             const mode: Mode = h.mode === "eat" ? "eat" : h.mode === "climb" ? "climb" : "walk";
             v.pose({dt, t: t + i, phase: h.dist * STRIDE, mode, land: 0, reach: 0});
             this.placeBlob(v.blob, g.level.tiles, h.x / 8, H - h.feet / 8);
@@ -344,7 +354,9 @@ export class View {
             v.group.position.set(f.x / 8, H - f.y / 8 - 0.4 + Math.sin(f.phase * 3) * 0.1, 0);
             const want = f.dir > 0 ? FACE_R : FACE_L;
             v.face += (want - v.face) * turn;
-            v.group.rotation.y = v.face;
+            // Bank with the bob, and yaw a little either side of the line of flight.
+            v.group.rotation.y = v.face + Math.sin(f.phase * 1.3) * SWAY;
+            v.group.rotation.x = Math.cos(f.phase * 3) * SWAY * 1.5;
             v.pose({dt, t: t + i * 3, phase: 0, mode: "walk", land: 0, reach: 0});
         });
 
@@ -377,7 +389,7 @@ export class View {
                 power *= 1 - k;
             }
             hg.position.set(x, y, 0);
-            hg.scale.setScalar(s * SPRITE);
+            hg.scale.setScalar(s * HARRY_SCALE);
             this.placeBlob(this.harryBlob, g.level.tiles, x, y, s);
             const ground = b.mode === "ground";
             // g.clock restarts at 0 on every level load: a landing remembered from before must not count.
@@ -405,7 +417,7 @@ export class View {
             // The lamp dims and (motion allowing) gutters as the clock runs down.
             const f = Math.max(0, g.time / g.level.time);
             if (playing && f < 0.2) power *= (0.45 + 2.75 * f) * (REDUCED_MOTION ? 1 : 0.75 + 0.25 * Math.sin(t * 31) * Math.sin(t * 7.7));
-            this.lamp.position.set(x + (b.face > 0 ? 0.3 : -0.3), y + 1.9 * SPRITE, 1.4);
+            this.lamp.position.set(x + (b.face > 0 ? 0.3 : -0.3), y + 1.9 * HARRY_SCALE, 1.4);
             this.lamp.intensity = 9 * LAMP_GLOW * power;
         } else {
             this.lamp.intensity = g.demo ? 0 : this.lamp.intensity * 0.9;
@@ -525,7 +537,7 @@ export class View {
         const shadows = (o: THREE.Object3D) => ((o.castShadow = o.receiveShadow = this.ts.shadowMap > 0), o);
         const jitterR = rng(g.n * 31 + 7);
 
-        // Backdrop: copper bars, painted rock and a feature layer.
+        // Backdrop: the farm's sky, a painted wall and a feature layer.
         const back = new THREE.Mesh(
             new THREE.PlaneGeometry(W, H),
             new THREE.MeshStandardMaterial({

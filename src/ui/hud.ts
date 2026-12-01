@@ -13,7 +13,7 @@
  *   - The bonus bar turns red and blinks under 20%, and shows an ice-blue "frozen" glow while
  *     grain has stopped the clock.
  *
- * See also: main.ts, index.html (#hud), styles.css; DESIGN.md "10. UI, menus and progress".
+ * See also: main.ts, index.html (#hud), styles.css; CONTRIBUTING.md "10. UI, menus and progress".
  */
 import type { Game } from "../core/game";
 import { bandName } from "../core/difficulty";
@@ -39,7 +39,7 @@ export function drawHud(g: Game, best: number) {
     put("h-name", `${g.n + 1}. ${g.level.name}`);
     put("h-score", String(g.score).padStart(6, "0"));
     put("h-best", String(Math.max(best, g.score)).padStart(6, "0"));
-    put("h-eggs", `◖◗ ${g.left}`);
+    put("h-eggs", `Eggs ${g.left}`);
     put("h-bonus", String(Math.max(0, Math.floor(g.time))).padStart(4, "0"));
     put("h-lives", "♥".repeat(Math.max(0, Math.min(g.lives, 9))));
     put("h-band", `${bandName(g.n)} · pass ${g.pass + 1}`);

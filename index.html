@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" style="background: #0b0716">
+<html lang="en" style="background: #0c1626">
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -8,7 +8,7 @@
             content="A browser clone of the classic Chuckie Egg. Collect every egg and the grain, dodge the hens, climb ladders, ride lifts and beat the bonus clock."
         />
         <title>Clucky Egg</title>
-        <meta name="theme-color" content="#0b0716" />
+        <meta name="theme-color" content="#0c1626" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -24,15 +24,15 @@
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
         <link
-            href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@400;600&display=swap"
+            href="https://fonts.googleapis.com/css2?family=Bungee&family=Nunito:wght@400;700;800&display=swap"
             rel="stylesheet"
         />
         <!-- Before styles.css arrives (it loads with the JS): a dark page, a centred splash, no dialogs. -->
         <style>
             body {
                 margin: 0;
-                color: #f6f0ff;
-                font-family: system-ui, sans-serif;
+                color: #fff6e4;
+                font-family: Nunito, system-ui, sans-serif;
                 text-align: center;
             }
             #pause,
@@ -40,6 +40,9 @@
             #touch,
             .ls-menu {
                 display: none;
+            }
+            .ls-bg {
+                visibility: hidden;
             }
         </style>
     </head>
@@ -68,20 +71,41 @@
         </div>
 
         <div id="boot">
-            <div class="ls-bg" aria-hidden="true"><div class="ls-bars"></div><div class="ls-glints"></div></div>
+            <div class="ls-bg" aria-hidden="true">
+                <div class="ls-stars"></div>
+                <span class="ls-moon"></span>
+                <span class="ls-shoot"></span>
+                <span class="ls-cloud"></span><span class="ls-cloud"></span><span class="ls-cloud"></span>
+                <div class="ls-hills">
+                    <svg class="ls-farm" viewBox="0 0 1200 300" preserveAspectRatio="xMidYMax slice">
+                        <path class="far" d="M0 150C160 90 330 110 470 140S760 100 900 120 1120 150 1200 130V300H0z" />
+                        <g class="barn" transform="translate(200 62)">
+                            <path class="silo" d="M92 78V26a17 17 0 0 1 34 0v52z" />
+                            <path class="wall" d="M0 78V34L40 6l40 28v44z" />
+                            <path class="roof" d="M-6 37 40 2l46 35-5 5-41-30-41 30z" />
+                            <rect class="loft" x="33" y="22" width="14" height="10" />
+                            <path class="door" d="M24 78V50h32v28zM24 50l32 28M56 50 24 78" />
+                        </g>
+                        <g class="bales"><rect x="300" y="128" width="26" height="12" /><rect x="328" y="128" width="26" height="12" /><rect x="314" y="116" width="26" height="12" /></g>
+                        <g class="mill" transform="translate(940 62)">
+                            <path class="tower" d="M-9 70 -5 0h10l4 70z" />
+                            <g class="blades"><path d="M0 0-4-42h8zM0 0 42-4v8zM0 0 4 42h-8zM0 0-42 4v-8z" /></g>
+                            <circle r="4" />
+                        </g>
+                        <path class="near" d="M0 200C200 160 420 180 600 196S980 170 1200 186V300H0z" />
+                        <path class="fence" d="M0 222h1200M0 236h1200M20 214v34M90 213v34M160 212v34M230 213v34M300 214v34M370 215v34M440 216v34M510 217v34M580 217v34M650 216v34M720 215v34M790 213v34M860 212v34M930 212v34M1000 213v34M1070 214v34M1140 215v34" />
+                    </svg>
+                    <img class="ls-hen" src="/icons/hen.svg" alt="" width="40" height="50" />
+                    <img class="ls-hen" src="/icons/hen.svg" alt="" width="32" height="40" />
+                </div>
+            </div>
             <div class="ls-frame">
                 <div class="ls-emblem" aria-hidden="true">
-                    <svg class="ls-arch" viewBox="0 0 64 64" width="96" height="96">
-                        <path d="M8 60V30L32 8l24 22v30M20 60V42h24v18M20 42l24 18M44 42 20 60" />
-                    </svg>
-                    <svg class="ls-gem" viewBox="0 0 40 40" width="40" height="40">
-                        <path class="ls-gem-body" d="M20 3C28 3 33 16 33 25a13 13 0 0 1-26 0C7 16 12 3 20 3z" />
-                        <path class="ls-gem-facets" d="M13 22c1 5 4 8 8 9M16 11c-2 2-3 5-3 8" />
-                    </svg>
-                    <span class="ls-bubble"></span><span class="ls-bubble"></span><span class="ls-bubble"></span>
-                    <span class="ls-ledge"></span>
+                    <img class="ls-egg" src="/icons/emblem.svg" alt="" width="104" height="126" />
+                    <span class="ls-feather"></span><span class="ls-feather"></span><span class="ls-feather"></span>
                 </div>
                 <h1 class="ls-title">Clucky<span>Egg</span></h1>
+                <p class="ls-ribbon">&#9733; A farmyard platformer &#9733;</p>
                 <div class="ls-rule"></div>
                 <p class="ls-sub" role="status" aria-live="polite">
                     Collect every egg. Mind the hens. Beat the clock.

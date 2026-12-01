@@ -21,7 +21,7 @@
  *   - Same movement limits as core/physics.ts (check.ts proves the two-cell jump).
  *   - Falling is one-way, so the solver never assumes Harry can climb back up by dropping.
  *
- * See also: world/levels.ts, world/generate.ts; DESIGN.md "6. The solver".
+ * See also: world/levels.ts, world/generate.ts; CONTRIBUTING.md "6. The solver".
  */
 import {H, type LevelSpec, parse, TIER_ROWS, tileAt, W} from "./levels";
 

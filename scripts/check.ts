@@ -6,15 +6,17 @@
  *   Node's native TypeScript support with scripts/ts-resolve.mjs for extensionless imports.
  *
  * Operations
- *   1. Every level parses to 26 × 24 with twelve eggs and ten piles of grain, all sitting on
+ *   1. Every level parses to 26 × 32 with twelve eggs and ten piles of grain, all sitting on
  *      something; ladders join platforms at both ends; no platform intrudes on the cage.
  *   2. Reachability: a tile-level graph (walk, climb, drop, jump a two-cell gap, ride lifts)
  *      reaches every egg and pile of grain from the start of every level.
- *   3. Movement: the jump rises 17 px and lands 22-23 px away; a two-cell gap can be crossed
- *      and a three-cell one cannot be walked; ladders climb end to end; a lift carries Harry
- *      and kills him at the top of the screen; walking off the bottom kills.
+ *   3. Movement: the jump rises 24 px and lands 22-23 px away; a two-cell gap can be crossed
+ *      and a three-cell one cannot; ladders climb end to end; under the floor above, a jump
+ *      still reaches full height; a jump with Up held (or pressed mid-air) catches a ladder;
+ *      a lift carries Harry and kills him at the top of the screen; walking off the bottom kills.
  *   4. Rules: eggs and grain score; grain freezes the clock; the last egg clears the level and
  *      pays the remaining clock; hens turn at platform ends, climb towards Harry, eat grain;
+ *      a running jump on a real farm clears an oncoming hen;
  *      a hen or the loose duck kills; lives run out into game over; an extra life at 10,000;
  *      the five passes field the right hens and duck.
  *   5. GPU tiers on real devices' renderer strings; the governor degrades only on sustained
@@ -23,7 +25,7 @@
  * Usage
  *   npm run check (exits non-zero on the first failure).
  *
- * See also: core/physics.ts, core/game.ts, world/levels.ts; DESIGN.md "16. Checks and tooling".
+ * See also: core/physics.ts, core/game.ts, world/levels.ts; CONTRIBUTING.md "16. Checks and tooling".
  */
 import assert from "node:assert/strict";
 import { CELL, H, LEVELS, parse, TIER_ROWS, W } from "../src/world/levels";
@@ -137,7 +139,7 @@ for (const spec of LEVELS) assert.ok(solves(spec), `${spec.name}: an egg or grai
 
 // ---- 3. Movement --------------------------------------------------------------------------
 function world(rows: string[]) {
-    // A tiny test grid in the 26 × 24 frame: rows given from the top (row 0 up), padded with air.
+    // A tiny test grid in the 26 × 32 frame: rows given from the top (row 0 up), padded with air.
     const t = Array(W * H).fill(".");
     rows.forEach((line, r) => [...line].forEach((ch, c) => (t[r * W + c] = ch)));
     return t.join("");
@@ -157,12 +159,12 @@ function run(b: Body, t: string, lifts: Lift[], inp: Input, seconds: number, onT
     const t = world([...Array(10).fill(""), "#".repeat(W)]);
     const b = newBody(40, 80);
     assert.equal(b.y + BODY_H, 80);
-    // Jump straight up: peak ~17.5 px, back on the ground.
+    // Jump straight up: peak ~24 px (three cells), back on the ground.
     let peak = Infinity;
     stepHarry(b, keys({ jump: true }), t, [], TICK, nothing);
     run(b, t, [], idle, 0.8, () => (peak = Math.min(peak, b.y)));
     assert.equal(b.mode, "ground");
-    assert.ok(80 - BODY_H - peak > 16.5 && 80 - BODY_H - peak < 18.5, `jump height ${80 - BODY_H - peak}`);
+    assert.ok(80 - BODY_H - peak > 23 && 80 - BODY_H - peak < 25, `jump height ${80 - BODY_H - peak}`);
     // Running jump: lands 22-24 px away, and the direction is committed (holding left changes nothing).
     const x0 = b.x;
     stepHarry(b, keys({ jump: true, right: true }), t, [], TICK, nothing);
@@ -217,6 +219,41 @@ function run(b: Body, t: string, lifts: Lift[], inp: Input, seconds: number, onT
     stepHarry(b2, keys({ jump: true }), t, [], TICK, nothing);
     run(b2, t, [], idle, 0.8);
     assert.equal(b2.y + BODY_H, 80);
+}
+{
+    // Headroom: under the floor above, at real tier spacing, a jump reaches its full height.
+    const rows = Array(TIER_ROWS[1] + 1).fill("");
+    rows[TIER_ROWS[0]] = rows[TIER_ROWS[1]] = "#".repeat(W);
+    const t = world(rows);
+    const feet = TIER_ROWS[1] * CELL;
+    const b = newBody(10 * CELL, feet);
+    let peak = Infinity;
+    stepHarry(b, keys({ jump: true }), t, [], TICK, nothing);
+    run(b, t, [], idle, 0.8, () => (peak = Math.min(peak, b.y)));
+    assert.ok(feet - BODY_H - peak > 23, `ceiling cut the jump to ${feet - BODY_H - peak} px`);
+    assert.ok(peak > (TIER_ROWS[0] + 1) * CELL, "head stays below the floor above");
+}
+{
+    // Jumping onto a ladder: Up held from take-off, or pressed mid-air, catches a ladder the
+    // arc passes, a little off-centre too. Ladder at column 14 from row 12 up to row 6.
+    const rows = Array(13).fill("");
+    rows[6] = "#".repeat(14) + "T" + "#".repeat(W - 15);
+    for (let r = 7; r < 12; r++) rows[r] = ".".repeat(14) + "H";
+    rows[12] = "#".repeat(W);
+    const t = world(rows);
+    for (const startCol of [11, 12, 13]) {
+        for (const late of [false, true]) {
+            const b = newBody(startCol * CELL + 4, 12 * CELL);
+            stepHarry(b, keys({ jump: true, right: true, up: !late }), t, [], TICK, nothing);
+            let caught = false;
+            const watch = () => (caught ||= b.mode === "climb");
+            run(b, t, [], late ? idle : keys({ up: true }), 0.1, watch);
+            run(b, t, [], keys({ up: true }), 0.5, watch);
+            assert.ok(caught, `jump from column ${startCol} (Up ${late ? "mid-air" : "held"}) caught the ladder`);
+            run(b, t, [], keys({ up: true }), 3);
+            assert.equal(b.y + BODY_H, 6 * CELL, "and climbed it");
+        }
+    }
 }
 {
     // Lifts: stand on one, rise with it, die at the top of the screen; falling out of the bottom kills.
@@ -356,6 +393,23 @@ function run(b: Body, t: string, lifts: Lift[], inp: Input, seconds: number, onT
         assert.ok(hen.x > 0 && hen.x < W * CELL, "hen on screen");
     }
     assert.ok(climbed, "hen heads for Harry's level");
+    // Jumping over a hen: on a real farm, under the floor above, a running jump towards an
+    // oncoming hen clears it, from any take-off distance that puts the hen under the arc.
+    for (const gap of [6, 9, 12, 15]) {
+        const g3 = new Game(0);
+        g3.onEvent = nothing;
+        const h = g3.hens[g3.hens.length - 1]; // Hen House: tier 3, columns 12-20
+        g3.hens = [h];
+        h.x = 18 * CELL + 4;
+        h.dir = -1;
+        h.think = 99;
+        h.lastCol = 18;
+        g3.harry = newBody(h.x - gap - 6, h.feet);
+        g3.update(TICK, keys({ jump: true, right: true }));
+        for (let i = 0; i < 70; i++) g3.update(TICK, idle);
+        assert.equal(g3.phase, "play", `jumping a hen from ${gap} px away`);
+        assert.ok(g3.harry.x > h.x, `landed beyond the hen (${gap} px)`);
+    }
     // Eating: put a hen on a seed.
     const g2 = new Game(0);
     g2.onEvent = nothing;

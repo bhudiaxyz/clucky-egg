@@ -18,7 +18,7 @@
  * Usage
  *   world/generate.ts (layout knobs), ui/menu.ts (band label).
  *
- * See also: scripts/check.ts (the curve never eases); DESIGN.md "7. Generation and difficulty".
+ * See also: scripts/check.ts (the curve never eases); CONTRIBUTING.md "7. Generation and difficulty".
  */
 export const BAND = 8;
 /** Level number (1-based) where the curve reaches full difficulty and holds. */

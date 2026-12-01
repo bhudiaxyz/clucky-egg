@@ -29,7 +29,7 @@
  *     duck go back to their starts. The clock keeps running (a timeout refills it).
  *   - Hens use a seeded generator, so a run of the same level plays the same way.
  *
- * See also: core/physics.ts, world/levels.ts, render/view.ts; DESIGN.md "8. Game rules".
+ * See also: core/physics.ts, world/levels.ts, render/view.ts; CONTRIBUTING.md "8. Game rules".
  */
 import {CELL, H, type Level, TIER_ROWS, tileAt, W} from "../world/levels";
 import {farmFor, type Mode, passOf} from "../world/generate";
@@ -196,7 +196,8 @@ export class Game {
         this.flyers = Array.from({length: lanes}, (_, i) => ({
             kind: flyerFor(this.n, i).id,
             x: 40 + ((i * 83 + this.n * 37) % 120),
-            y: TIER_ROWS[[1, 2, 0, 3][i % 4]] * CELL + 10,
+            // A cell under the platform: clear of a standing Harry's head, in a full jump's path.
+            y: TIER_ROWS[[1, 2, 0, 3][i % 4]] * CELL + 16,
             dir: (i % 2 ? 1 : -1) as 1 | -1,
             phase: i * 2,
         }));

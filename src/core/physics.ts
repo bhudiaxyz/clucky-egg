@@ -11,7 +11,8 @@
  *       ground  walk at 44 px/s; Jump leaves the ground; Up / Down near a ladder grabs it
  *       air     fixed horizontal speed chosen at take-off (the arc is committed), gravity,
  *               head bumps on platforms, landing on platforms, ladder tops and lifts;
- *               Up / Down over a ladder grabs it mid-air
+ *               Up / Down held (from take-off or pressed mid-air) catches a ladder within
+ *               3 px of Harry's centre: jump onto a ladder
  *       climb   Up / Down at 34 px/s along one ladder; hands over to ground at either end;
  *               Jump (+ a direction) hops off
  *     Returns "ok", "fall" (dropped out of the bottom of the screen) or "crush" (carried
@@ -20,13 +21,15 @@
  *   - overlapsSolid(), support(), landing(): box tests against the tile grid and lifts.
  *
  * Highlights
- *   - Jump: 135 px/s up under 520 px/s² gives a 17.5 px (just over two cells) hop that lasts
- *     0.52 s and covers 22.9 px sideways: a two-cell gap is cleared with room to spare.
+ *   - Jump: 185 px/s up under 710 px/s² gives a 24 px (three-cell) hop that lasts 0.52 s and
+ *     covers 22.9 px sideways: a two-cell gap is cleared with room to spare, a three-cell one
+ *     is not. Floors are 40 px apart (world/levels.ts), so the 14 + 24 px arc never meets the
+ *     ceiling, and Harry's feet stay above a creature's 13 px for 0.35 s of it.
  *   - Platforms are solid from every side, so ladders are the way up. A ladder cell on a
  *     platform row ('T') is standable but never blocks: land on it from above, climb through it.
  *   - Falling any distance is safe, as in the original. Only the bottom of the screen kills.
  *
- * See also: world/levels.ts (tiles), core/game.ts, scripts/check.ts; DESIGN.md "5. Movement".
+ * See also: world/levels.ts (tiles), core/game.ts, scripts/check.ts; CONTRIBUTING.md "5. Movement".
  */
 import {CELL, H, tileAt} from "../world/levels";
 
@@ -35,8 +38,10 @@ export const BODY_W = 6;
 export const BODY_H = 14;
 export const WALK = 44;
 export const CLIMB = 34;
-export const GRAVITY = 520;
-export const JUMP_V = 135;
+export const GRAVITY = 710;
+export const JUMP_V = 185;
+/** Mid-air, a ladder this far (px) either side of Harry's centre still catches him. */
+const AIR_REACH = 3;
 export const MAX_FALL = 240;
 export const LIFT_W = 16;
 export const LIFT_SPEED = 20;
@@ -163,21 +168,28 @@ export function updateLifts(lifts: Lift[], dt: number) {
     }
 }
 
-/** A ladder cell within reach of a body at (x, y): its column, and the feet limits, or null. */
-function grab(t: string, b: Body, up: boolean, down: boolean): { c: number; top: number; bot: number } | null {
-    const c = Math.floor((b.x + BODY_W / 2) / CELL);
+/**
+ * A ladder cell within reach of a body: its column, and the feet limits, or null. `reach` px
+ * either side of the centre also counts (mid-air, so a jump onto a ladder needn't be exact).
+ */
+function grab(t: string, b: Body, up: boolean, down: boolean, reach = 0): { c: number; top: number; bot: number } | null {
+    const mid = b.x + BODY_W / 2;
     const feet = b.y + BODY_H;
     const above = Math.floor((feet - 0.5) / CELL),
         at = Math.floor((feet + 0.5) / CELL);
-    let r: number;
-    if (up && isLadder(t, c, above)) r = above;
-    else if (down && isLadder(t, c, at)) r = at;
-    else return null;
-    let top = r,
-        bot = r;
-    while (isLadder(t, c, top - 1)) top--;
-    while (isLadder(t, c, bot + 1)) bot++;
-    return {c, top: top * CELL, bot: (bot + 1) * CELL};
+    for (const x of [mid, mid - reach, mid + reach]) {
+        const c = Math.floor(x / CELL);
+        let r: number;
+        if (up && isLadder(t, c, above)) r = above;
+        else if (down && isLadder(t, c, at)) r = at;
+        else continue;
+        let top = r,
+            bot = r;
+        while (isLadder(t, c, top - 1)) top--;
+        while (isLadder(t, c, bot + 1)) bot++;
+        return {c, top: top * CELL, bot: (bot + 1) * CELL};
+    }
+    return null;
 }
 
 function moveX(t: string, b: Body, dx: number): boolean {
@@ -251,7 +263,7 @@ export function stepHarry(b: Body, inp: Input, t: string, lifts: Lift[], dt: num
     // air
     b.vy = Math.min(MAX_FALL, b.vy + GRAVITY * dt);
     if (moveX(t, b, b.vx * dt)) b.vx = 0;
-    const g = inp.up || inp.down ? grab(t, b, inp.up, inp.down) : null;
+    const g = inp.up || inp.down ? grab(t, b, inp.up, inp.down, AIR_REACH) : null;
     if (g) {
         startClimb(b, g);
         return "ok";

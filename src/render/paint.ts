@@ -12,24 +12,25 @@
  *   - rockTexture(style, seed): a 16 × 16 greyscale rock tile (tinted per block instance):
  *     mottled, strata, fractured, cobble or crystal.
  *   - backdropTextures(theme, seed): the back wall, 16 px per cell, in three layers:
- *       1. the theme gradient, quantised into flat bands (the copper-bar look);
- *       2. natural rock (theme.wall, mottled with soft patches of a second seeded style):
- *          rock, stone (boulders), rubble, marble, mud or fissured,
- *          as light / dark overlays so the gradient tints it (no masonry: barn walls, caves and fields);
- *       3. a feature (theme.back): bars (none), strata waves, cave stalactites, glowworm
- *          stars, hanging roots or ore veins.
- *     Returns { map, glow }: glow is an emissive map holding only what should shine
- *     (stars, veins), so it glows whatever the lighting.
+ *       1. the theme's sky, a smooth gradient, desaturated so the wall stays calm;
+ *       2. a farm wall (theme.wall): vertical barn planks, clapboard, a hayloft's loose straw,
+ *          whitewashed plaster, or open (sky only), as light / dark overlays the sky tints;
+ *       3. a feature (theme.back): none, rolling hills with a barn and fence, barn framing
+ *          (posts, beams, X braces), loft windows, stacked hay bales, or a starry night and moon.
+ *     Layers 2 and 3 are blended in faintly (BACKDROP_DETAIL) so the wall never competes with
+ *     play. Returns { map, glow }: glow is an emissive map holding only what should shine
+ *     (stars, the moon, window light), so it glows whatever the lighting.
  *
  * Usage
  *   render/view.ts build(): platform = rockTexture(th.rockStyle, seed); back wall material uses
  *   backdropTextures(th, seed). View disposes them when the farm changes.
  *
- * See also: core/palette.ts (Theme), render/view.ts; DESIGN.md "11. Palette and themes".
+ * See also: core/palette.ts (Theme), render/view.ts; CONTRIBUTING.md "11. Palette and themes".
  */
 import * as THREE from "three";
 import { rng } from "../core/random";
-import { WALL_STYLES, type RockStyle, type Theme } from "../core/palette";
+import { type RockStyle, type Theme } from "../core/palette";
+import { H, W } from "../world/levels";
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -159,245 +160,206 @@ export function rockTexture(style: RockStyle, seed: number) {
     return canvasTex(16, (g, r) => (ROCK[style](g, r), bevel(g)), seed);
 }
 
-// ---- Back wall (26 × 24 cells at 16 px a cell) ------------------------------------------------------
+// ---- Back wall (W × H cells at 16 px a cell) --------------------------------------------------------
 
-const BW = 416,
-    BH = 384;
-/** How strongly the rock pattern and features show over the gradient (1 = full strength). */
-const BACKDROP_DETAIL = 0.45;
+const BW = W * 16,
+    BH = H * 16;
+/** How strongly the wall pattern and features show over the sky (1 = full strength). Kept faint: a backdrop. */
+const BACKDROP_DETAIL = 0.3;
 /** Saturation of the back-wall gradient (1 = the theme's colours as written). */
-const BACKDROP_SATURATION = 0.65;
+const BACKDROP_SATURATION = 0.6;
 
 /** Light or dark overlay of strength k (k < 0 darkens). */
 const tone = (k: number) => (k < 0 ? `rgba(0,0,0,${-k})` : `rgba(255,255,255,${k})`);
 
+/** Short straw strands, mostly lying flat, between rows y0 and y1 (px). */
+function straw(g: Ctx, r: () => number, n: number, y0: number, y1: number, k: number) {
+    for (let i = 0; i < n; i++) {
+        const x = r() * BW,
+            y = y0 + r() * (y1 - y0),
+            len = 3 + r() * 7,
+            a = (r() - 0.5) * 0.9;
+        g.fillStyle = tone(r() < 0.5 ? k : -k);
+        for (let s = 0; s < len; s++) g.fillRect(Math.floor(x + Math.cos(a) * s), Math.floor(y + Math.sin(a) * s), 1, 1);
+    }
+}
+
 function wall(g: Ctx, r: () => number, style: Theme["wall"]) {
-    if (style === "stone") {
-        // Natural stone: irregular boulders (Voronoi cells on a 4 px grid, so it stays blocky)
-        // with dark seams between them and a lit upper edge on each.
-        const C = 4,
-            cols = BW / C,
-            rows = BH / C;
-        const seeds = Array.from({ length: 170 }, () => [r() * cols, r() * rows, (r() - 0.5) * 0.24]);
-        const cell = new Int16Array(cols * rows);
-        for (let y = 0; y < rows; y++)
-            for (let x = 0; x < cols; x++) {
-                let best = 0,
-                    d0 = Infinity;
-                for (let i = 0; i < seeds.length; i++) {
-                    const dx = x - seeds[i][0],
-                        dy = (y - seeds[i][1]) * 1.4;
-                    const d = dx * dx + dy * dy;
-                    if (d < d0) ((d0 = d), (best = i));
-                }
-                cell[y * cols + x] = best;
+    if (style === "planks") {
+        // Vertical barn boards: a dark seam at each joint, grain streaks, knots, two battens.
+        for (let x = 0; x < BW; ) {
+            const w = 14 + Math.floor(r() * 10);
+            g.fillStyle = tone((r() - 0.5) * 0.12);
+            g.fillRect(x, 0, w, BH);
+            g.fillStyle = tone(-0.35);
+            g.fillRect(x, 0, 1, BH);
+            g.fillStyle = tone(-0.08);
+            for (let i = 0; i < 14; i++) g.fillRect(x + 2 + Math.floor(r() * (w - 3)), Math.floor(r() * BH), 1, 8 + Math.floor(r() * 30));
+            if (r() < 0.4) {
+                g.fillStyle = tone(-0.2);
+                g.beginPath();
+                g.ellipse(x + w / 2, r() * BH, 1.5, 3, 0, 0, Math.PI * 2);
+                g.fill();
             }
-        for (let y = 0; y < rows; y++)
-            for (let x = 0; x < cols; x++) {
-                const i = cell[y * cols + x];
-                const seam =
-                    (x + 1 < cols && cell[y * cols + x + 1] !== i) || (y + 1 < rows && cell[(y + 1) * cols + x] !== i);
-                const lip = y > 0 && cell[(y - 1) * cols + x] !== i;
-                g.fillStyle = seam
-                    ? tone(-0.4)
-                    : lip
-                      ? tone(0.1)
-                      : tone(seeds[i][2] < 0 ? seeds[i][2] : seeds[i][2] * 0.6);
-                g.fillRect(x * C, y * C, C, C);
-            }
-    } else if (style === "marble") {
-        // Smooth, cloudy rock with wandering, occasionally forking light veins.
-        for (let i = 0; i < 60; i++) {
+            x += w;
+        }
+        for (const y of [BH * 0.3, BH * 0.72]) {
+            g.fillStyle = tone(-0.18);
+            g.fillRect(0, Math.floor(y), BW, 10);
+            g.fillStyle = tone(0.06);
+            g.fillRect(0, Math.floor(y), BW, 1);
+        }
+    } else if (style === "clapboard") {
+        // Horizontal weatherboards, each overlapping the one below: a lit top, a shadow under.
+        for (let y = 0; y < BH; y += 12) {
+            g.fillStyle = tone((r() - 0.5) * 0.1);
+            g.fillRect(0, y, BW, 12);
+            g.fillStyle = tone(0.07);
+            g.fillRect(0, y, BW, 1);
+            g.fillStyle = tone(-0.28);
+            g.fillRect(0, y + 10, BW, 2);
+            g.fillStyle = tone(-0.3);
+            for (let x = r() * 120; x < BW; x += 80 + r() * 140) g.fillRect(Math.floor(x), y, 1, 10);
+        }
+    } else if (style === "hay") {
+        // A hayloft: loose straw everywhere, thicker toward the floor.
+        straw(g, r, 1400, 0, BH, 0.07);
+        straw(g, r, 1600, BH * 0.6, BH, 0.1);
+    } else if (style === "plaster") {
+        // Whitewashed lime plaster: soft cloudy patches and faint horizontal brush strokes.
+        for (let i = 0; i < 50; i++) {
             const x = r() * BW,
                 y = r() * BH,
-                rad = 20 + r() * 50;
+                rad = 20 + r() * 60;
             const grad = g.createRadialGradient(x, y, 0, x, y, rad);
-            grad.addColorStop(0, r() < 0.5 ? tone(0.06) : tone(-0.1));
+            grad.addColorStop(0, r() < 0.6 ? tone(0.07) : tone(-0.08));
             grad.addColorStop(1, "rgba(0,0,0,0)");
             g.fillStyle = grad;
             g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
         }
-        for (let i = 0; i < 16; i++) {
-            let x = r() * BW,
-                y = r() * BH,
-                a = r() * Math.PI * 2;
-            const len = 60 + r() * 160;
-            g.fillStyle = tone(0.06 + r() * 0.1);
-            for (let k = 0; k < len; k++) {
-                a += (r() - 0.5) * 0.5;
-                x += Math.cos(a);
-                y += Math.sin(a);
-                g.fillRect(Math.floor(x), Math.floor(y), 1, 1);
-                if (r() < 0.01) a += (r() - 0.5) * 2;
-            }
-        }
-    } else if (style === "rubble") {
-        g.fillStyle = tone(-0.25);
-        g.fillRect(0, 0, BW, BH);
-        for (let i = 0; i < 900; i++) {
-            const x = r() * BW,
-                y = r() * BH,
-                rad = 3 + r() * 6;
-            g.fillStyle = shade(r, 0.16);
-            g.beginPath();
-            g.ellipse(x, y, rad, rad * (0.6 + r() * 0.4), r() * 3, 0, Math.PI * 2);
-            g.fill();
-            g.fillStyle = tone(0.08);
-            g.fillRect(Math.floor(x - rad / 2), Math.floor(y - rad / 2), Math.ceil(rad), 1);
-        }
-    } else if (style === "mud") {
-        // Packed mud: dark, soft blotches, seep streaks running down, and embedded pebbles.
-        g.fillStyle = "rgba(20,10,0,0.3)";
-        g.fillRect(0, 0, BW, BH);
-        for (let i = 0; i < 300; i++) {
-            g.fillStyle = shade(r, 0.08);
-            g.beginPath();
-            g.ellipse(r() * BW, r() * BH, 6 + r() * 18, 3 + r() * 8, 0, 0, Math.PI * 2);
-            g.fill();
-        }
-        g.fillStyle = tone(-0.18);
-        for (let i = 0; i < 70; i++)
-            g.fillRect(Math.floor(r() * BW), Math.floor(r() * BH), 2, 10 + Math.floor(r() * 40));
-        for (let i = 0; i < 160; i++) {
-            const x = Math.floor(r() * BW),
-                y = Math.floor(r() * BH);
-            g.fillStyle = tone(0.12);
-            g.fillRect(x, y, 2, 2);
-            g.fillStyle = tone(-0.3);
-            g.fillRect(x, y + 2, 2, 1);
-        }
-    } else if (style === "fissured") {
-        // Solid rock split by long cracks, each with a faint lit lip.
-        for (let i = 0; i < 300; i++) {
-            g.fillStyle = shade(r, 0.08);
-            g.fillRect(Math.floor(r() * BW), Math.floor(r() * BH), 4 + Math.floor(r() * 12), 3 + Math.floor(r() * 8));
-        }
-        for (let i = 0; i < 18; i++) {
-            let x = r() * BW,
-                y = r() * BH,
-                a = r() * Math.PI * 2;
-            for (let k = 0, len = 40 + r() * 140; k < len; k++) {
-                a += (r() - 0.5) * 0.9;
-                x += Math.cos(a) * 1.5;
-                y += Math.sin(a) * 1.5;
-                g.fillStyle = tone(-0.32);
-                g.fillRect(Math.floor(x), Math.floor(y), 1, 1);
-                g.fillStyle = tone(0.06);
-                g.fillRect(Math.floor(x), Math.floor(y) - 1, 1, 1);
-            }
-        }
-    } else {
-        // Rock: rough-hewn blotches and short chisel marks.
-        for (let i = 0; i < 500; i++) {
-            g.fillStyle = shade(r, 0.1);
-            g.fillRect(Math.floor(r() * BW), Math.floor(r() * BH), 2 + Math.floor(r() * 8), 2 + Math.floor(r() * 6));
-        }
-        g.fillStyle = tone(-0.22);
-        for (let i = 0; i < 260; i++)
-            g.fillRect(Math.floor(r() * BW), Math.floor(r() * BH), 3 + Math.floor(r() * 6), 1);
+        g.fillStyle = tone(0.04);
+        for (let i = 0; i < 160; i++) g.fillRect(Math.floor(r() * BW), Math.floor(r() * BH), 10 + Math.floor(r() * 30), 1);
     }
+    // "open": no wall, just the sky.
 }
 
-function crack(g: Ctx, r: () => number, x: number, y: number, len: number) {
-    g.fillStyle = "rgba(0,0,0,0.4)";
-    for (let k = 0; k < len; k++) {
-        x += (r() - 0.5) * 2;
-        y += 1;
-        g.fillRect(Math.floor(x), Math.floor(y), 1, 1);
-    }
+/** A rolling horizon from y (px), filled to the bottom; returns the hill line's height at x. */
+function hill(g: Ctx, r: () => number, y: number, amp: number, fill: string) {
+    const f1 = 0.004 + r() * 0.006,
+        f2 = 0.012 + r() * 0.01,
+        p1 = r() * 6,
+        p2 = r() * 6;
+    const at = (x: number) => y + Math.sin(x * f1 + p1) * amp + Math.sin(x * f2 + p2) * amp * 0.35;
+    g.fillStyle = fill;
+    g.beginPath();
+    g.moveTo(0, BH);
+    for (let x = 0; x <= BW; x += 4) g.lineTo(x, at(x));
+    g.lineTo(BW, BH);
+    g.fill();
+    return at;
 }
 
 function feature(g: Ctx, glow: Ctx, r: () => number, th: Theme) {
     const accent = `#${new THREE.Color(th.mote).getHexString()}`;
-    const vein = `#${new THREE.Color(th.glow).getHexString()}`;
-    if (th.back === "strata") {
-        // Wavy sediment layers across the whole wall.
-        for (let k = 0; k < 9; k++) {
-            const y0 = (k + r()) * (BH / 9),
-                amp = 3 + r() * 8,
-                f = 0.01 + r() * 0.02,
-                ph = r() * 6;
-            g.fillStyle = k % 2 ? "rgba(0,0,0,0.12)" : "rgba(255,255,255,0.06)";
+    const warm = `#${new THREE.Color(th.glow).getHexString()}`;
+    if (th.back === "hills") {
+        // Fields to the horizon: three rolling hills, a barn on the middle one, a fence in front.
+        hill(g, r, BH * 0.55, 14, "rgba(0,0,0,0.12)");
+        const mid = hill(g, r, BH * 0.66, 12, "rgba(0,0,0,0.12)");
+        const bx = BW * (0.25 + r() * 0.5),
+            by = mid(bx);
+        g.fillStyle = "rgba(0,0,0,0.2)";
+        g.fillRect(bx - 20, by - 26, 40, 30);
+        g.beginPath();
+        g.moveTo(bx - 24, by - 26);
+        g.lineTo(bx, by - 44);
+        g.lineTo(bx + 24, by - 26);
+        g.fill();
+        const near = hill(g, r, BH * 0.8, 8, "rgba(0,0,0,0.14)");
+        g.fillStyle = "rgba(0,0,0,0.18)";
+        for (let x = 6; x < BW; x += 26) g.fillRect(x, near(x) - 16, 3, 16);
+        for (const dy of [12, 6]) for (let x = 0; x < BW; x += 2) g.fillRect(x, Math.floor(near(x) - dy), 2, 2);
+    } else if (th.back === "beams") {
+        // Barn framing: posts, tie beams and X braces, as faint shadows on the wall.
+        g.fillStyle = "rgba(0,0,0,0.22)";
+        const posts: number[] = [];
+        for (let x = 20 + r() * 40; x < BW - 20; x += 110 + r() * 60) posts.push(Math.floor(x));
+        for (const x of posts) g.fillRect(x, 0, 10, BH);
+        const ties = [Math.floor(BH * 0.18), Math.floor(BH * 0.58)];
+        for (const y of ties) g.fillRect(0, y, BW, 9);
+        g.lineWidth = 5;
+        g.strokeStyle = "rgba(0,0,0,0.18)";
+        for (let i = 0; i + 1 < posts.length; i++) {
+            const a = posts[i] + 10,
+                b = posts[i + 1];
             g.beginPath();
-            g.moveTo(0, BH);
-            for (let x = 0; x <= BW; x += 8) g.lineTo(x, y0 + Math.sin(x * f + ph) * amp);
-            g.lineTo(BW, BH);
-            g.fill();
+            g.moveTo(a, ties[0] + 9);
+            g.lineTo(b, ties[1]);
+            g.moveTo(b, ties[0] + 9);
+            g.lineTo(a, ties[1]);
+            g.stroke();
         }
-    } else if (th.back === "cave") {
-        // Stalactites from the ceiling, stalagmites from the floor (dark silhouettes).
-        g.fillStyle = "rgba(0,0,0,0.42)";
-        for (let x = 0; x < BW; x += 6 + r() * 18) {
-            const w = 6 + r() * 14,
-                h = 10 + r() * 50;
-            g.beginPath();
-            g.moveTo(x, 16);
-            g.lineTo(x + w / 2, 16 + h);
-            g.lineTo(x + w, 16);
-            g.fill();
-            if (r() < 0.5) {
-                const h2 = 6 + r() * 26;
-                g.beginPath();
-                g.moveTo(x, BH - 16);
-                g.lineTo(x + w / 2, BH - 16 - h2);
-                g.lineTo(x + w, BH - 16);
-                g.fill();
+    } else if (th.back === "windows") {
+        // Loft windows: four-pane frames letting a faint warm light in.
+        for (let i = 0; i < 4; i++) {
+            const w = 30 + Math.floor(r() * 12),
+                h = 38 + Math.floor(r() * 12);
+            const x = Math.floor(((i + 0.3 + r() * 0.4) / 4) * BW - w / 2),
+                y = Math.floor(BH * (0.12 + r() * 0.5));
+            for (const ctx of [g, glow]) {
+                ctx.fillStyle = warm;
+                ctx.globalAlpha = ctx === g ? 0.18 : 0.12;
+                ctx.fillRect(x, y, w, h);
+            }
+            g.globalAlpha = glow.globalAlpha = 1;
+            g.fillStyle = "rgba(0,0,0,0.35)";
+            g.fillRect(x - 3, y - 3, w + 6, 3);
+            g.fillRect(x - 3, y + h, w + 6, 3);
+            g.fillRect(x - 3, y, 3, h);
+            g.fillRect(x + w, y, 3, h);
+            g.fillRect(x + Math.floor(w / 2) - 1, y, 2, h);
+            g.fillRect(x, y + Math.floor(h / 2) - 1, w, 2);
+        }
+    } else if (th.back === "bales") {
+        // Hay bales stacked against the wall, one to three high, with twine bands.
+        for (let x = r() * 30; x < BW - 40; x += 50 + r() * 70) {
+            const high = 1 + Math.floor(r() * 3);
+            for (let k = 0; k < high; k++) {
+                const bx = Math.floor(x + (k % 2) * 12),
+                    by = BH - 16 - (k + 1) * 22;
+                g.fillStyle = "rgba(0,0,0,0.16)";
+                g.fillRect(bx, by, 40, 20);
+                g.fillStyle = tone(0.06);
+                g.fillRect(bx, by, 40, 1);
+                g.fillStyle = "rgba(0,0,0,0.2)";
+                g.fillRect(bx + 10, by, 2, 20);
+                g.fillRect(bx + 28, by, 2, 20);
             }
         }
     } else if (th.back === "stars") {
-        g.fillStyle = "rgba(0,0,0,0.3)";
-        g.fillRect(0, 0, BW, BH);
-        // Glowworms: clusters of tiny lights, brighter toward the ceiling.
-        for (let c = 0; c < 22; c++) {
-            const cx = r() * BW,
-                cy = 16 + r() * r() * (BH - 32);
-            for (let i = 0; i < 12; i++) {
-                const x = Math.floor(cx + (r() - 0.5) * 60),
-                    y = Math.floor(cy + (r() - 0.5) * 30),
-                    s = r() < 0.2 ? 2 : 1;
-                for (const ctx of [g, glow]) {
-                    ctx.fillStyle = accent;
-                    ctx.globalAlpha = 0.5 + r() * 0.5;
-                    ctx.fillRect(x, y, s, s);
-                }
+        // A night sky: scattered stars, denser high up, and a moon.
+        for (let i = 0; i < 160; i++) {
+            const x = Math.floor(r() * BW),
+                y = Math.floor(r() * r() * BH * 0.7),
+                s = r() < 0.15 ? 2 : 1;
+            for (const ctx of [g, glow]) {
+                ctx.fillStyle = accent;
+                ctx.globalAlpha = 0.35 + r() * 0.5;
+                ctx.fillRect(x, y, s, s);
             }
         }
-        g.globalAlpha = glow.globalAlpha = 1;
-    } else if (th.back === "roots") {
-        // Roots hanging from the ceiling: wavering strands that fork and taper as they go down.
-        const strand = (x: number, y: number, len: number, w: number) => {
-            let a = Math.PI / 2;
-            for (let k = 0; k < len; k++) {
-                a += (r() - 0.5) * 0.25 + (Math.PI / 2 - a) * 0.05;
-                x += Math.cos(a);
-                y += Math.sin(a);
-                g.fillStyle = "rgba(30,16,6,0.4)";
-                g.fillRect(Math.floor(x), Math.floor(y), Math.max(1, Math.round(w * (1 - k / len))), 1);
-                if (w > 1.5 && r() < 0.012) strand(x, y, (len - k) * 0.6, w * 0.6);
-            }
-        };
-        for (let x = r() * 30; x < BW; x += 20 + r() * 50) strand(x, 16, 30 + r() * 110, 2 + r() * 3);
-    } else if (th.back === "veins") {
-        // Ore veins: jagged glowing seams with nuggets along them.
-        for (let i = 0; i < 7; i++) {
-            let x = r() * BW,
-                y = 16 + r() * (BH - 32),
-                a = (r() - 0.5) * 1.2;
-            const len = 80 + r() * 200;
-            for (let k = 0; k < len; k++) {
-                a += (r() - 0.5) * 0.6;
-                x += Math.cos(a) * 1.5;
-                y += Math.sin(a);
-                const s = r() < 0.06 ? 3 : 2;
-                for (const ctx of [g, glow]) {
-                    ctx.fillStyle = vein;
-                    ctx.globalAlpha = ctx === g ? 0.4 : 0.2;
-                    ctx.fillRect(Math.floor(x), Math.floor(y), s, s);
-                }
-            }
+        const mx = BW * (0.6 + r() * 0.3),
+            my = BH * (0.08 + r() * 0.1);
+        for (const ctx of [g, glow]) {
+            ctx.fillStyle = "#fff6e4";
+            ctx.globalAlpha = 0.4;
+            ctx.beginPath();
+            ctx.arc(mx, my, 12, 0, Math.PI * 2);
+            ctx.fill();
         }
         g.globalAlpha = glow.globalAlpha = 1;
     }
+    // "none": the wall alone.
 }
 
 export function backdropTextures(th: Theme, seed: number) {
@@ -410,19 +372,17 @@ export function backdropTextures(th: Theme, seed: number) {
     const map = canvasTex(
         [BW, BH],
         (g, r) => {
+            // A smooth sky, each stop desaturated toward its own grey so the wall stays calm.
             const grad = g.createLinearGradient(0, 0, 0, BH);
-            th.bars.forEach((s, i) => grad.addColorStop(i / (th.bars.length - 1), s));
-            g.fillStyle = grad;
-            g.fillRect(0, 0, BW, BH);
-            // Quantise into flat bands (the copper-list look), desaturated so the wall stays calm.
-            const img = g.getImageData(0, 0, 1, BH).data;
-            for (let y = 0; y < BH; y += 8) {
-                const [R, G, B] = [img[y * 4], img[y * 4 + 1], img[y * 4 + 2]];
+            th.bars.forEach((s, i) => {
+                const v = parseInt(s.slice(1), 16);
+                const [R, G, B] = [v >> 16, (v >> 8) & 255, v & 255];
                 const l = 0.3 * R + 0.59 * G + 0.11 * B;
                 const mix = (c: number) => Math.round(l + (c - l) * BACKDROP_SATURATION);
-                g.fillStyle = `rgb(${mix(R)},${mix(G)},${mix(B)})`;
-                g.fillRect(0, y, BW, 8);
-            }
+                grad.addColorStop(i / (th.bars.length - 1), `rgb(${mix(R)},${mix(G)},${mix(B)})`);
+            });
+            g.fillStyle = grad;
+            g.fillRect(0, 0, BW, BH);
             // Rock and features go on their own layer, blended in softly: the wall is a backdrop,
             // and the level in front of it must always stand out.
             const canvas = () => {
@@ -433,24 +393,6 @@ export function backdropTextures(th: Theme, seed: number) {
             };
             const [layer, lg] = canvas();
             wall(lg, r, th.wall);
-            // A mottled mix: soft patches of a second rock style (seeded) blended into the first.
-            const others = WALL_STYLES.filter((w) => w !== th.wall);
-            const [patch, pg] = canvas();
-            wall(pg, r, others[Math.floor(r() * others.length)]);
-            const [mask, mg] = canvas();
-            for (let i = 0; i < 9; i++) {
-                const x = r() * BW,
-                    y = r() * BH,
-                    rad = 40 + r() * 90;
-                const m = mg.createRadialGradient(x, y, 0, x, y, rad);
-                m.addColorStop(0, "rgba(0,0,0,1)");
-                m.addColorStop(1, "rgba(0,0,0,0)");
-                mg.fillStyle = m;
-                mg.fillRect(x - rad, y - rad, rad * 2, rad * 2);
-            }
-            pg.globalCompositeOperation = "destination-in";
-            pg.drawImage(mask, 0, 0);
-            lg.drawImage(patch, 0, 0);
             feature(lg, glow, r, th);
             g.globalAlpha = BACKDROP_DETAIL;
             g.drawImage(layer, 0, 0);

@@ -19,7 +19,7 @@
  * Usage
  *   core/game.ts assigns kinds when a level loads; render/characters.ts maps ids to models.
  *
- * See also: render/characters.ts, ui/menu.ts (Who's on the farm); DESIGN.md "8. Game rules".
+ * See also: render/characters.ts, ui/menu.ts (Who's on the farm); CONTRIBUTING.md "8. Game rules".
  */
 export interface CreatureInfo {
     id: string;

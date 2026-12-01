@@ -23,7 +23,7 @@
  *   - No allocation per frame: buffers are written element-wise.
  *   - Colours are HDR (above 1), so sparks cross the bloom threshold.
  *
- * See also: render/view.ts (owner), main.ts (event → burst); DESIGN.md "9. Rendering".
+ * See also: render/view.ts (owner), main.ts (event → burst); CONTRIBUTING.md "9. Rendering".
  */
 import * as THREE from "three";
 import type { MoteKind } from "../core/palette";

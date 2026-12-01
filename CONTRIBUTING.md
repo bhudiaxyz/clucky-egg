@@ -22,11 +22,11 @@ main.ts  ──►  Game (core/, pure)   ◄── scripts/check.ts (headless)
 
 ## 4. Levels (`world/levels.ts`)
 
-26 × 24 tiles of 8 game pixels. Five platform tiers on rows 6, 10, 14, 18, 22. A `LevelSpec` lists platform spans per tier, ladders (`[column, upper tier]`), eggs, grain, hens, start and lifts; `parse()` turns it into tiles `# H T .` plus pixel positions. `T` is a ladder cell on a platform row: climbable *and* standable, so ladders can chain through floors. The top-left 5 × 5 is the cage.
+26 × 32 tiles of 8 game pixels. Five platform tiers on rows 6, 12, 18, 24, 30: five clear rows (40 px) between a floor and the one above, so a full jump (Harry's 14 px plus 24 px) never touches the ceiling and always clears a creature (13 px). A `LevelSpec` lists platform spans per tier, ladders (`[column, upper tier]`), eggs, grain, hens, start and lifts; `parse()` turns it into tiles `# H T .` plus pixel positions. `T` is a ladder cell on a platform row: climbable *and* standable, so ladders can chain through floors. The top-left 5 × 5 is the cage.
 
 ## 5. Movement (`core/physics.ts`)
 
-Fixed 120 Hz, pixels. Harry is a 6 × 14 box. Walk 44 px/s, climb 34, jump 135 px/s up under 520 px/s²: a 17.5 px hop lasting 0.52 s and covering 22.9 px, with direction fixed at take-off. Platforms are solid from every side. Ladder cells and lifts are one-way to land on. Falling any distance is safe; the bottom edge and lift crushes kill.
+Fixed 120 Hz, pixels. Harry is a 6 × 14 box. Walk 44 px/s, climb 34, jump 185 px/s up under 710 px/s²: a 24 px hop lasting 0.52 s and covering 22.9 px (so two-cell gaps, not three), with direction fixed at take-off. Up / Down held at take-off, or pressed mid-air, catches any ladder within 3 px of Harry's centre: a jump onto a ladder. Platforms are solid from every side. Ladder cells and lifts are one-way to land on. Falling any distance is safe; the bottom edge and lift crushes kill.
 
 ## 6. The solver (`world/solver.ts`)
 
@@ -40,27 +40,29 @@ A conservative tile graph: walk, drop, jump a gap of up to two cells, ladders bo
 
 Egg 100, grain 50 (and freezes the clock 2.5 s), clear bonus = remaining clock, extra life per 10,000, five lives. Death keeps eggs and eaten grain; Harry, creatures and the duck return to their starts. A timeout costs a life and refills the clock to 50 s.
 
-Walkers patrol, turn at platform ends, usually climb towards Harry's floor at a ladder, and eat grain they reach. `core/creatures.ts` lists them with `from` (first level), `speed` and blurb; `walkerFor(n, slot)` keeps a hen in every other slot. Fliers (pass 3+) sweep a lane of air 10 px below a platform, hitting only a jumping or climbing Harry. The Mother Duck homes in on Harry through walls from pass 2.
+Walkers patrol, turn at platform ends, usually climb towards Harry's floor at a ladder, and eat grain they reach. `core/creatures.ts` lists them with `from` (first level), `speed` and blurb; `walkerFor(n, slot)` keeps a hen in every other slot. Fliers (pass 3+) sweep a lane of air 16 px below a platform's top, hitting only a jumping or climbing Harry. The Mother Duck homes in on Harry through walls from pass 2.
 
 ## 9. Rendering (`render/`)
 
-2.5D: a flat play plane with depth for blocks, a perspective camera that drifts slightly with Harry, hemisphere + key light, a warm point lamp that gutters as the clock runs low. Platforms are instanced rounded cubes (procedural rock texture) under plank caps, with neon edge strips. Back wall: copper-bar gradient, painted rock and a feature layer (`paint.ts`). Post: optional GTAO, bloom, output; per-tier MSAA, shadows, DPR and particle budgets (`tier.ts`), with the Governor stepping quality down on sustained slow frames.
+2.5D: a flat play plane with depth for blocks, a perspective camera that drifts slightly with Harry, hemisphere + key light, a warm point lamp that gutters as the clock runs low. Platforms are instanced rounded cubes (procedural rock texture) under plank caps, with neon edge strips. Back wall (`paint.ts`), sized from the grid (16 px a cell): a smooth farm-sky gradient, then a farm wall (barn planks, clapboard, hayloft straw, whitewash, or open sky) and a feature (hills with a barn and fence, barn framing, loft windows, hay bales, or stars and a moon), both blended in faintly (`BACKDROP_DETAIL`) so the wall never competes with play. Nothing on it is cave-like. Post: optional GTAO, bloom, output; per-tier MSAA, shadows, DPR and particle budgets (`tier.ts`), with the Governor stepping quality down on sustained slow frames.
 
 ### 9.1 Characters (`characters.ts`)
 
-Voxel parts hung from joints (one voxel = 1/8 unit), at most two meshes per part (lit and glow), faces culled to those exposed to air. Poses are eased toward targets, so idle → walk → climb → jump → fall blend. `fowl()` builds hen, rooster and goose; the rest are individual rigs. Small creatures are drawn up to 1.5× larger than life so their reach reads.
+Voxel parts hung from joints (one voxel = 1/8 unit), at most two meshes per part (lit and glow), faces culled to those exposed to air. Poses are eased toward targets, so idle → walk → climb → jump → fall blend. Harry is a farmer, built to look nothing like Mayhem Miner's miner: a wide floppy straw hat, ginger beard and moustache with a straw in his teeth, red-and-cream flannel with rolled sleeves, a blue neckerchief, faded denim dungarees (bib pocket, brass buttons, knee patches) and green wellies. `fowl()` builds hen, rooster and goose; the rest are individual rigs. Small creatures are drawn up to 1.5× larger than life so their reach reads. Every character (play, the attract farm, How to play's previews) is a voxel model; there are no sprites. In play, creatures, eggs and grain carry a subtle idle 3D sway (`view.ts` `SWAY`: yaw, tilt and lean; off with reduced motion) so they read as solid. Eggs spin slowly under a precessing two-axis wobble, rocking on their base as they turn.
 
 ## 10. UI
+
+Theme: an early-80s farmyard at dawn, deliberately unlike Mayhem Miner's plum glass and copper bars. Night-navy sky, eggshell ink, yolk accent, grass-green bonus bar, barn-red danger, and a four-stripe band (red, yolk, green, sky) as the era motif on the splash, rules and dialogs. Type: Bungee (display) over Nunito. One chrome everywhere: solid panels with a cream edge and a hard drop shadow; buttons fill yolk on hover / focus. The splash is a farm before dawn: square stars, a crescent moon, blocky clouds and the odd shooting star; one inline SVG of hills with a red barn (lit loft), silo, hay bales, a turning windmill and a fence; two voxel hens (`public/icons/hen.svg`) strutting along it; the four-stripe band at the foot. In front: the voxel egg-in-a-nest emblem (`public/icons/emblem.svg`, the same art as the app icons) rocking as if about to hatch, feathers drifting, the title, a ribbon, and the EGGS gauge filling with the boot steps. The SVG art is generated by `scripts/emblem.mjs` and `scripts/hen.mjs` (isometric cubes, painter-sorted, per-voxel shade jitter like the in-game models), so the splash keeps every character voxel-built too.
 
 Splash doubles as the main menu over a live attract farm. Sheets for How to play (rules, controls, farm features and creatures as animated carousels) and Level select. Pause / game-over dialog. Touch layout: portrait gives a strip under the farm for the stick and JUMP; landscape gives mirrored gutters.
 
 ## 11. Palette and themes
 
-`core/palette.ts`: one theme per hand-built farm; every other level gets a seeded theme (golden-ratio hue steps) so each pass looks different. Eggs and edge strips are HDR so only they bloom.
+`core/palette.ts`: `COLORS.ui` is the UI palette above (written into CSS variables at start-up); one theme per hand-built farm, its backdrop a dark farm sky (dawn, barn, night, fields, twilight, harvest moon); every other level gets a seeded theme (golden-ratio hue steps) so each pass looks different. Eggs and edge strips are HDR so only they bloom.
 
 ## 13. Input
 
-Keyboard by `KeyboardEvent.code`; nipplejs four-way stick with dominant-axis dead zones; per-finger jump; gamepad stick / d-pad / A / B; 100 ms jump buffer.
+Keyboard by `KeyboardEvent.code`; nipplejs four-way stick with dominant-axis dead zones, except while JUMP is held, when a diagonal reports both axes (jump across and onto a ladder); per-finger jump; gamepad stick / d-pad / A / B; 100 ms jump buffer.
 
 ## 14. Audio
 

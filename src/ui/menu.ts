@@ -5,7 +5,6 @@
  *   Screen-level UI that isn't the HUD or pause dialog, as small DOM builders over the hosts in
  *   index.html: .ls-menu (the splash doubles as the main menu), #sheet (a modal dialog styled
  *   like #pause) and #intro. main.ts owns the flow; this module only renders and reports choices.
- *   The same module as Mayhem Miner's, re-skinned.
  *
  * Operations
  *   - renderMainMenu(items): buttons into .ls-menu; the first enabled one takes focus.
@@ -24,7 +23,7 @@
  *     moves into each dialog.
  *   - Names and labels go in through textContent or an escaper; nothing is injected raw.
  *
- * See also: main.ts (flow), index.html, styles.css; DESIGN.md "10. UI, menus and progress".
+ * See also: main.ts (flow), index.html, styles.css; CONTRIBUTING.md "10. UI, menus and progress".
  */
 import {bandName} from "../core/difficulty";
 import {ALL_CREATURES} from "../core/creatures";
@@ -149,7 +148,7 @@ export function menuBack() {
 
 export function farmSelectBody(reached: number, mode: Mode, seed: number, onPick: (n: number) => void) {
     const grid = document.createElement("div");
-    grid.className = "cavern-grid";
+    grid.className = "farm-grid";
     for (let n = 0; n <= reached; n++) {
         const b = document.createElement("button");
         b.type = "button";
@@ -165,8 +164,8 @@ export const HOWTO = `
   <li><b>Collect all twelve eggs.</b> They glint. The count is in the bottom bar; take the last one to clear the farm.</li>
   <li><b>Gobble the grain</b> for 50 points. Taking a pile freezes the bonus clock for a moment, but the first creature to reach a pile eats it.</li>
   <li><b>Beat the clock.</b> The bonus ticks down all the time; run out and you lose a life. What's left when you clear a farm is added to your score.</li>
-  <li><b>Climb ladders, ride lifts.</b> Platforms are solid, so ladders are the only way up. A lift wraps from the top of the screen back to the bottom: don't ride it into the ceiling.</li>
-  <li><b>Jumps are committed.</b> Choose your direction before you leave the ground. You can fall any distance, but not out of the bottom of the screen.</li>
+  <li><b>Climb ladders, ride lifts.</b> Platforms are solid, so ladders are the only way up. Jump with up held (or press it mid-air) to leap onto a ladder you pass. A lift wraps from the top of the screen back to the bottom: don't ride it into the ceiling.</li>
+  <li><b>Jumps are committed.</b> Choose your direction before you leave the ground. A jump clears any creature, with room to spare under the floor above. You can fall any distance, but not out of the bottom of the screen.</li>
   <li><b>Mind the farm.</b> Hens and every other creature hurt on touch. After the first eight farms the Mother Duck breaks loose; later still come extra hens, bugs on the wing, and faster everything.</li>
 </ol>`;
 

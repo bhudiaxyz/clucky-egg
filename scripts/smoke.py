@@ -1,5 +1,5 @@
 """
-smoke — Playwright browser smoke test against `npm run preview` (http://localhost:5192/clucky-egg/).
+smoke — Playwright browser smoke test against `npm run preview` (http://localhost:5201/clucky-egg/).
 
 Usage: python scripts/smoke.py [out_dir]   (needs `pip install playwright` + `playwright install chromium`)
 
@@ -18,7 +18,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-URL = "http://localhost:5192/clucky-egg/?tier=low"
+URL = "http://localhost:5201/clucky-egg/?tier=low"
 OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "shots")
 OUT.mkdir(exist_ok=True)
 

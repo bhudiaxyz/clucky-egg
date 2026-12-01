@@ -23,9 +23,10 @@
  *     focused button.
  *   - The stick has a wide dead zone on the vertical axis and favours the dominant axis, so a
  *     slightly sloppy thumb walking along a platform doesn't grab a ladder, and a thumb
- *     climbing doesn't wander off sideways.
+ *     climbing doesn't wander off sideways. While JUMP is held a diagonal reports both axes,
+ *     so a thumb can jump across and onto a ladder (keyboard and pads get that for free).
  *
- * See also: core/physics.ts (Input), main.ts (pause / menu keys), index.html (#touch); DESIGN.md "13. Input".
+ * See also: core/physics.ts (Input), main.ts (pause / menu keys), index.html (#touch); CONTRIBUTING.md "13. Input".
  */
 import nipplejs from "nipplejs";
 import type {Input} from "../core/physics";
@@ -36,7 +37,9 @@ const held: Input = {left: false, right: false, up: false, down: false, jump: fa
 /** Fingers holding the jump button (pointerId). */
 const touches = new Set<number>();
 const touchHeld: Input = {left: false, right: false, up: false, down: false, jump: false};
-let stick: (keyof Input)[] = [];
+/** The stick's last vector (x right, y up, each -1..1). */
+let stickX = 0,
+    stickY = 0;
 /** Joystick dead zones, as a fraction of the stick's throw. */
 const STICK_WALK = 0.3;
 const STICK_CLIMB = 0.4;
@@ -64,6 +67,7 @@ const KEY_HELP = [
     ["← → · A D", "Walk"],
     ["↑ ↓ · W S", "Climb a ladder"],
     ["Space", "Jump (the arc is fixed once you leave the ground)"],
+    ["Space + ↑ ↓", "Jump onto a ladder (or press ↑ ↓ mid-air as you pass it)"],
     ["Esc", "Pause"],
     ["M", "Sound on / off"],
 ];
@@ -71,6 +75,7 @@ const TOUCH_HELP = [
     ["Stick ◀ ▶", "Walk"],
     ["Stick ▲ ▼", "Climb a ladder"],
     ["JUMP", "Jump (the arc is fixed once you leave the ground)"],
+    ["JUMP + Stick ↗ ↖", "Jump onto a ladder: hold JUMP and push the stick up and across"],
     ["❚❚", "Pause"],
 ];
 export const HELP = isTouch ? TOUCH_HELP : KEY_HELP;
@@ -88,7 +93,12 @@ function syncTouch() {
     const wasJump = touchHeld.jump;
     touchHeld.left = touchHeld.right = touchHeld.up = touchHeld.down = false;
     touchHeld.jump = touches.size > 0;
-    for (const k of stick) touchHeld[k] = true;
+    // The dominant axis wins, so a sloppy diagonal doesn't walk and climb at once. While Jump is
+    // held a diagonal keeps both: that's a jump onto a ladder (physics catches it mid-air).
+    const both = touchHeld.jump;
+    const climb = Math.abs(stickY) > STICK_CLIMB && (both || Math.abs(stickY) > Math.abs(stickX) * 1.1);
+    if (climb) touchHeld[stickY > 0 ? "up" : "down"] = true;
+    if (Math.abs(stickX) > STICK_WALK && (both || !climb)) touchHeld[stickX < 0 ? "left" : "right"] = true;
     if (touchHeld.jump && !wasJump) jumpAt = performance.now();
     document
         .querySelectorAll<HTMLElement>("#touch [data-k]")
@@ -121,11 +131,11 @@ export function setupInput() {
 /** The joystick fills #t-stick. It is rebuilt whenever the zone resizes (shown, rotated). */
 function setupStick(zone: HTMLElement) {
     let pad: ReturnType<typeof nipplejs.create> | undefined;
-    const set = (keys: (keyof Input)[]) => ((stick = keys), syncTouch());
+    const set = (x: number, y: number) => ((stickX = x), (stickY = y), syncTouch());
     new ResizeObserver(() => {
         pad?.destroy();
         pad = undefined;
-        set([]);
+        set(0, 0);
         if (!zone.clientHeight) return;
         pad = nipplejs.create({
             zone,
@@ -134,22 +144,15 @@ function setupStick(zone: HTMLElement) {
             size: Math.min(zone.clientWidth, zone.clientHeight),
             color: {front: "var(--accent)", back: "color-mix(in srgb, var(--ink) 30%, transparent)"},
         });
-        pad.on("move", (e) => {
-            const {x, y} = e.data.vector;
-            const keys: (keyof Input)[] = [];
-            // The dominant axis wins, so a diagonal doesn't walk and climb at once.
-            if (Math.abs(y) > Math.abs(x) * 1.1 && Math.abs(y) > STICK_CLIMB) keys.push(y > 0 ? "up" : "down");
-            else if (Math.abs(x) > STICK_WALK) keys.push(x < 0 ? "left" : "right");
-            set(keys);
-        });
-        pad.on("end", () => set([]));
+        pad.on("move", (e) => set(e.data.vector.x, e.data.vector.y));
+        pad.on("end", () => set(0, 0));
     }).observe(zone);
 }
 
 export function clearInput() {
     held.left = held.right = held.up = held.down = held.jump = false;
     touches.clear();
-    stick = [];
+    stickX = stickY = 0;
     syncTouch();
     jumpAt = -Infinity;
 }

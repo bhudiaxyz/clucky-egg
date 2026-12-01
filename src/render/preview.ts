@@ -15,7 +15,7 @@
  * Highlights
  *   - Hidden pages (offsetParent null) cost nothing. With reduced motion the models hold still.
  *
- * See also: ui/menu.ts (the carousels), render/characters.ts, render/props.ts; DESIGN.md "10.1 Screens".
+ * See also: ui/menu.ts (the carousels), render/characters.ts, render/props.ts; CONTRIBUTING.md "10.1 Screens".
  */
 import * as THREE from "three";
 import {ALL_CREATURES} from "../core/creatures";

@@ -3,14 +3,18 @@
  *
  * Purpose
  *   Every character is a small hierarchy of voxel parts (torso, head, legs, wings, shell, …),
- *   each hung from a joint so a pose only has to rotate or move joints. The same part builder
- *   as Mayhem Miner's, with a new cast.
+ *   each hung from a joint so a pose only has to rotate or move joints. Every character in the
+ *   game (play, the title screen's attract farm, How to play's previews) is one of these: there
+ *   are no sprites.
  *
  * Operations
  *   - voxelFaces(boxes): fills a voxel grid from boxes (later boxes paint over earlier ones)
  *     and returns only the faces exposed to air, split into lit and glowing sets. Each voxel
  *     gets a small brightness jitter so the cubes read individually. Pure, no DOM.
- *   - harryModel(): Hen-House Harry: straw hat, red shirt, blue dungarees, boots. Poses idle,
+ *   - harryModel(): Harry, a farmer: a wide floppy straw hat with a band, a ginger beard and
+ *     moustache with a straw in his teeth, a red-and-cream flannel shirt with rolled sleeves, a
+ *     blue neckerchief, faded denim dungarees (bib pocket, brass buttons, knee patches) and
+ *     green wellies. Poses idle,
  *     walk, climb (hand over hand), rise, fall, flail (death), cheer (level clear).
  *   - MODELS / modelFor(id, colour): the creatures of core/creatures.ts by id. Walkers: hen,
  *     chick, barn rat, rooster, dung beetle, ladybird, snail, ant, caterpillar, hedgehog,
@@ -31,7 +35,7 @@
  *     still looks like what will hurt Harry (every creature's reach is about a farmer's height).
  *
  * See also: core/creatures.ts (the roster), render/view.ts (placement, facing, death tumble);
- * DESIGN.md "9. Rendering" and "9.1 Characters".
+ * CONTRIBUTING.md "9. Rendering" and "9.1 Characters".
  */
 import * as THREE from "three";
 import {COLORS} from "../core/palette";
@@ -165,54 +169,77 @@ const BLACK = 0x14141c;
 // ---- Harry ----------------------------------------------------------------------------------------
 
 export function harryModel(): Character {
-    const {overalls, shirt, skin, straw, boots} = COLORS;
-    const dark = shade(overalls, 0.7),
-        hair = 0x6a3e22,
-        belt = 0x5a3a22;
+    const {overalls, shirt, check, skin, straw, boots, beard, kerchief} = COLORS;
+    const dark = shade(overalls, 0.8),
+        brass = 0xd9a93e,
+        patch = 0xb89a6a,
+        band = shade(kerchief, 0.9),
+        rosy = 0xe88a78;
     const root = new THREE.Group();
     const legBoxes: Box[] = [
-        [0, 0, 0, 3, 2, 2, boots],
+        // Green wellies (sole, boot, a turned-down cuff), then denim with a knee patch.
         [0, 0, 0, 3, 1, 2, shade(boots, 0.6)],
-        [0, 2, 0, 2, 4, 2, overalls],
-        [0, 2, 0, 2, 1, 2, dark],
+        [0, 1, 0, 2, 2, 2, boots],
+        [0, 3, 0, 2, 1, 2, shade(boots, 1.2)],
+        [0, 4, 0, 2, 2, 2, overalls],
+        [1, 4, 0, 1, 1, 2, patch],
     ];
     const legs = [-1, 1].map((z) => part(legBoxes, [-1, -6, -1], [0, 6, z]));
     const torso = part(
         [
+            // Dungarees: the body, a bib with a pocket and two brass buttons, straps over the shoulders.
             [0, 0, 0, 4, 5, 4, overalls],
             [0, 3, 0, 4, 2, 4, shirt],
-            [3, 2, 1, 1, 2, 2, overalls],
-            [3, 4, 0, 1, 1, 1, overalls],
-            [3, 4, 3, 1, 1, 1, overalls],
+            [0, 4, 0, 4, 1, 4, check],
+            [1, 3, 0, 1, 2, 4, shirt],
+            [3, 1, 1, 1, 3, 2, overalls],
+            [3, 2, 1, 1, 1, 2, dark],
+            [3, 3, 0, 1, 1, 1, brass],
+            [3, 3, 3, 1, 1, 1, brass],
             [0, 3, 0, 1, 2, 1, overalls],
             [0, 3, 3, 1, 2, 1, overalls],
-            [0, 1, 0, 4, 1, 4, belt],
-            [3, 1, 1, 1, 1, 2, straw],
+            [3, 4, 0, 1, 1, 1, overalls],
+            [3, 4, 3, 1, 1, 1, overalls],
+            // A neckerchief knotted at the throat, its point on the chest.
+            [2, 4, 1, 2, 1, 2, kerchief],
+            [3, 3, 1, 1, 1, 2, band],
         ],
         [-2, 0, -2],
         [0, 6, 0]
     );
     const armBoxes: Box[] = [
-        [0, 1, 0, 2, 3, 1, shirt],
-        [0, 0, 0, 2, 1, 1, skin],
+        // Flannel sleeves rolled to the elbow.
+        [0, 2, 0, 2, 2, 1, shirt],
+        [0, 2, 0, 2, 1, 1, check],
+        [0, 0, 0, 2, 2, 1, skin],
     ];
     const arms = [-2.5, 2.5].map((z) => part(armBoxes, [-1, -4, -0.5], [0, 5, z]));
     const head = part(
         [
             [0, 0, 0, 4, 3, 5, skin],
-            [0, 0, 0, 1, 3, 5, hair],
+            [0, 0, 0, 1, 3, 5, beard],
             [1, 1, -1, 1, 1, 1, skin],
             [1, 1, 5, 1, 1, 1, skin],
             [3, 2, 1, 1, 1, 1, BLACK],
             [3, 2, 3, 1, 1, 1, BLACK],
+            [3, 1, 0, 1, 1, 1, rosy],
+            [3, 1, 4, 1, 1, 1, rosy],
             [4, 1, 2, 1, 1, 1, shade(skin, 0.85)],
-            [3, 0, 2, 1, 1, 1, shade(skin, 0.7)],
-            // The straw hat: a wide brim, a crown, a red band.
-            [-1, 3, -1, 6, 1, 7, straw],
-            [0, 4, 0, 4, 1, 5, shirt],
-            [0, 5, 0, 4, 1, 5, straw],
-            [-1, 3, -1, 6, 1, 1, shade(straw, 0.8)],
-            [-1, 3, 5, 6, 1, 1, shade(straw, 0.8)],
+            // A ginger farmer's beard: sideburns, jaw and a bushy moustache, a straw in his teeth.
+            [1, 0, 0, 1, 2, 1, beard],
+            [1, 0, 4, 1, 2, 1, beard],
+            [2, 0, 0, 2, 1, 5, beard],
+            [4, 0, 1, 1, 1, 3, shade(beard, 1.1)],
+            [5, 0, 3, 2, 1, 1, straw],
+            // The straw hat: a wide floppy brim drooping at the sides, frayed ends, a dented crown with a band.
+            [-2, 3, -2, 8, 1, 9, straw],
+            [-1, 2, -2, 6, 1, 1, shade(straw, 0.8)],
+            [-1, 2, 6, 6, 1, 1, shade(straw, 0.8)],
+            [6, 3, 1, 1, 1, 1, shade(straw, 1.1)],
+            [-3, 3, 5, 1, 1, 1, shade(straw, 1.1)],
+            [0, 4, 0, 4, 2, 5, straw],
+            [0, 4, 0, 4, 1, 5, kerchief],
+            [1, 6, 1, 2, 1, 3, shade(straw, 0.9)],
         ],
         [-2, 0, -2.5],
         [0, 5, 0]

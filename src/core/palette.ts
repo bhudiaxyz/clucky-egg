@@ -1,9 +1,9 @@
 /**
- * Palette — every colour: a theme per farm, fixed sprite colours, and UI colours.
+ * Palette — every colour: a theme per farm, fixed character and prop colours, and UI colours.
  *
  * Purpose
  *   Keeps colour out of the rendering and UI code, so a farm's whole look (platforms, plank
- *   tops, ladders, the copper-bar backdrop, the lamp) can be retuned in one place.
+ *   tops, ladders, the sky behind the farm, the lamp) can be retuned in one place.
  *
  * Operations
  *   - THEMES / themeFor(n): each hand-built farmyard has its own theme (THEMES[n]); every other
@@ -11,7 +11,8 @@
  *     random styles), so the same layout looks new on each pass. A theme sets the platform,
  *     plank, ladder and lift colours, the backdrop gradient (top to bottom), a glow accent
  *     (edge strips, lift lights), the platform texture, the back wall's rock and feature
- *     layer, ambient motes, and the hemisphere light's sky / ground tints.
+ *     layer (barn planks, hay, hills, rafters, windows, bales, stars: farm-like, never a cave),
+ *     ambient motes, and the hemisphere light's sky / ground tints.
  *   - COLORS: fixed colours for Harry, eggs, grain, the cage and the duck.
  *   - hdr(hex, k): a colour scaled above 1, for materials that should bloom.
  *   - applyUiColors(): writes COLORS.ui into CSS custom properties at start-up.
@@ -20,20 +21,20 @@
  *   render/view.ts reads themeFor(game.n) on every build; styles.css reads the CSS vars.
  *
  * Highlights
- *   - Backdrops are horizontal "copper bars": the colour gradient an Amiga's copper co-processor
- *     drew by changing the palette every scan line. Here they are a canvas gradient on the back wall.
+ *   - Backdrops are farm skies, top to bottom: night, dawn, harvest dusk and the like, kept dark
+ *     so the play stands out. They match the UI's night-navy, yolk and barn-red (COLORS.ui).
  *   - Egg colours cycle through EGG_CYCLE, which is what makes them glint.
  *
- * See also: render/view.ts, render/paint.ts, styles.css; DESIGN.md "11. Palette and themes".
+ * See also: render/view.ts, render/paint.ts, styles.css; CONTRIBUTING.md "11. Palette and themes".
  */
 import * as THREE from "three";
 import {rng} from "./random";
 
 export type RockStyle = "mottled" | "strata" | "fractured" | "cobble" | "crystal";
-export type BackStyle = "bars" | "strata" | "cave" | "stars" | "roots" | "veins";
+export type BackStyle = "none" | "hills" | "beams" | "windows" | "bales" | "stars";
 export type MoteKind = "dust" | "spores" | "embers" | "drips" | "bubbles" | "glints";
-/** Back-wall rock (natural, no masonry), painted procedurally (seeded per cavern) under the gradient. */
-export type WallStyle = "rock" | "stone" | "rubble" | "marble" | "mud" | "fissured";
+/** Back-wall surface, painted procedurally (seeded per farm) over the sky; "open" is sky alone. */
+export type WallStyle = "planks" | "clapboard" | "hay" | "plaster" | "open";
 
 export interface Theme {
     name: string;
@@ -51,7 +52,7 @@ export interface Theme {
     back: BackStyle;
     /** The back wall's natural rock. */
     wall: WallStyle;
-    /** Ambient particles drifting through the cavern, and their colour. */
+    /** Ambient particles drifting through the farm, and their colour. */
     motes: MoteKind;
     mote: number;
     /** Hemisphere light: sky (from above) and ground (from below) tints. */
@@ -77,7 +78,7 @@ type Row = [
 ];
 
 /** Back-wall rock per hand-built farm, in level order. */
-const WALLS: WallStyle[] = ["mud", "rubble", "stone", "rock", "fissured", "mud", "marble", "rubble"];
+const WALLS: WallStyle[] = ["planks", "hay", "open", "open", "clapboard", "plaster", "open", "planks"];
 
 /** One theme per hand-built farm, in level order, each chosen to suit its name. */
 const ROWS: Row[] = [
@@ -88,9 +89,9 @@ const ROWS: Row[] = [
         0xe0b878,
         0x5d6b78,
         0xffb35c,
-        ["#12051a", "#3a0f2e", "#7a2c2c", "#c2602f", "#1a0a12"],
+        ["#0c1626", "#1d3557", "#4a4a6a", "#c97a3e", "#1a120a"],
         "mottled",
-        "bars",
+        "beams",
         "dust",
         0xffd0a0,
         0xffd8b0,
@@ -105,7 +106,7 @@ const ROWS: Row[] = [
         0xffe07a,
         ["#140c04", "#3d2a0a", "#8a5a1a", "#e0a040", "#1a1206"],
         "strata",
-        "roots",
+        "bales",
         "dust",
         0xfff0c0,
         0xfff0d0,
@@ -135,7 +136,7 @@ const ROWS: Row[] = [
         0xb6ff6a,
         ["#030d06", "#0d2a14", "#24552a", "#6a9a3a", "#081208"],
         "cobble",
-        "strata",
+        "hills",
         "spores",
         0xe0ff90,
         0xd0ffc0,
@@ -143,18 +144,18 @@ const ROWS: Row[] = [
     ],
     [
         "Ladder Maze",
-        0x3e2e52,
-        0x9a7ac0,
-        0xd0b0e8,
+        0x2e4a4a,
+        0x8ac0a0,
+        0xb8e0c8,
         0x4a6b5a,
-        0xe07aff,
-        ["#06020c", "#1a0a2e", "#3a1a5a", "#6a3a8a", "#0a0412"],
+        0x7affd0,
+        ["#06141a", "#0e2e3a", "#1f5a5e", "#5a9a8a", "#08161a"],
         "mottled",
-        "roots",
+        "beams",
         "spores",
         0xc0ff6a,
-        0xe0c0ff,
-        0x201830,
+        0xc8f0e0,
+        0x182a28,
     ],
     [
         "Pit Stop",
@@ -165,8 +166,8 @@ const ROWS: Row[] = [
         0xff9a5a,
         ["#080404", "#1e100c", "#3a2018", "#6a3a22", "#0c0606"],
         "cobble",
-        "cave",
-        "drips",
+        "bales",
+        "spores",
         0xa0d0ff,
         0xf0c8b0,
         0x2a1a14,
@@ -178,7 +179,7 @@ const ROWS: Row[] = [
         0xe8f0ff,
         0x6a5a48,
         0xd0e8ff,
-        ["#04060c", "#10162a", "#3a3060", "#a0608a", "#080a14"],
+        ["#04060c", "#10203a", "#2a4a6a", "#d0905a", "#080a14"],
         "crystal",
         "stars",
         "glints",
@@ -193,9 +194,9 @@ const ROWS: Row[] = [
         0xf0d070,
         0x3a3a52,
         0xffd040,
-        ["#0a0204", "#2a0610", "#5a0a1e", "#c03a2a", "#10040a"],
+        ["#0a0818", "#1c1840", "#3e2f5a", "#c08a3a", "#120c08"],
         "crystal",
-        "veins",
+        "windows",
         "embers",
         0xffd060,
         0xffd0a0,
@@ -223,9 +224,10 @@ export const THEMES: Theme[] = ROWS.map(
 );
 
 const ROCK_STYLES: RockStyle[] = ["mottled", "strata", "fractured", "cobble", "crystal"];
-const BACK_STYLES: BackStyle[] = ["bars", "strata", "cave", "stars", "roots", "veins"];
-const MOTES: MoteKind[] = ["dust", "spores", "embers", "drips", "bubbles", "glints"];
-export const WALL_STYLES: WallStyle[] = ["rock", "stone", "rubble", "marble", "mud", "fissured"];
+const BACK_STYLES: BackStyle[] = ["none", "hills", "beams", "windows", "bales", "stars"];
+/** Generated farms pick from the airy motes only (no cave drips or bubbles). */
+const MOTES: MoteKind[] = ["dust", "spores", "embers", "glints"];
+const WALL_STYLES: WallStyle[] = ["planks", "clapboard", "hay", "plaster", "open"];
 
 /** A seeded theme for every farm without a hand-built one: its own hue, styles and motes. */
 function generatedTheme(n: number): Theme {
@@ -265,11 +267,15 @@ function generatedTheme(n: number): Theme {
 
 
 export const COLORS = {
-    shirt: 0xe8473f,
-    overalls: 0x2f6fd6,
+    /** Harry: flannel (red with cream checks), faded denim, green wellies, ginger beard. */
+    shirt: 0xc8402e,
+    check: 0xf2e2c4,
+    overalls: 0x5a7fb0,
     skin: 0xf0b890,
     straw: 0xe8c860,
-    boots: 0x4a2e1c,
+    boots: 0x3f6b34,
+    beard: 0xb4622a,
+    kerchief: 0x2a5aa8,
     lamp: 0xfff2c0,
     lampLight: 0xffe0a0,
     /** Lamp blink while the clock is nearly out. */
@@ -289,12 +295,12 @@ export const COLORS = {
     eye: 0xff3a5a,
     feather: 0xfff8e8,
     ui: {
-        bg: "#0b0716",
-        ink: "#f6f0ff",
-        dim: "#b3a6cf",
-        accent: "#ffd25a",
-        air: "#5ae0ff",
-        danger: "#ff5a6a",
+        bg: "#0c1626",
+        ink: "#fff6e4",
+        dim: "#c9bfa6",
+        accent: "#ffc22e",
+        air: "#78d64b",
+        danger: "#ef4b36",
     },
 };
 
