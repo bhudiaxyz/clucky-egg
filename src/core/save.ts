@@ -10,6 +10,7 @@
  *     never break an old save.
  *   - record(score, n): raises best and reached; writes only when something changed.
  *   - markHelpSeen(): the first-run How to play is shown once.
+ *   - setName(name): remembers the name last signed on the online high-score board.
  *
  * Highlights
  *   - Every read and write is try / caught (private mode, quota): progress is nice to have,
@@ -27,12 +28,14 @@ export interface Save {
     /** Assist mode on (slower creatures and clock), and its own best score. Added fields: old saves load with the defaults. */
     assist: boolean;
     bestAssist: number;
+    /** The last name signed on the online high-score board (db/scores.ts). */
+    name: string;
 }
 
 export const save: Save = load();
 
 function load(): Save {
-    const base: Save = {best: 0, reached: 0, seenHelp: false, assist: false, bestAssist: 0};
+    const base: Save = {best: 0, reached: 0, seenHelp: false, assist: false, bestAssist: 0, name: ""};
     try {
         return {...base, ...JSON.parse(localStorage.getItem(KEY) || "{}")};
     } catch {
@@ -61,6 +64,11 @@ export function record(score: number, n: number, assist = false) {
 
 export function toggleAssist() {
     save.assist = !save.assist;
+    write();
+}
+
+export function setName(name: string) {
+    save.name = name;
     write();
 }
 

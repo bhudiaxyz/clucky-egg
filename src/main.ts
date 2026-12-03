@@ -14,6 +14,9 @@
  *   - showMenu() / startRun(n, mode): switch between the splash menu and a run. Continue starts at
  *     the deepest level reached; Level select lists every one reached so far; Random farm
  *     plays endless seeded generated farms (a fresh seed each time).
+ *   - highScores() / offerScore(g): the online board (db/scores.ts, schema clucky_egg): a menu
+ *     sheet (a note when the build has no Supabase settings), and at game over a name prompt if
+ *     the score makes the top ten.
  *   - onEvent(e): Game events → sfx, sparks, HUD messages, progress saves, game over.
  *   - frame(): rAF loop — update the run (unless paused) or the attract game, drive the HUD
  *     and music intensity (from the bonus clock), and view.sync().
@@ -38,7 +41,8 @@
 import "./styles.css";
 import {CLEAR_TIME, Game, type GameEvent, type Mode} from "./core/game";
 import {applyUiColors, COLORS} from "./core/palette";
-import {bestFor, markHelpSeen, record, save, toggleAssist} from "./core/save";
+import {bestFor, markHelpSeen, record, save, setName, toggleAssist} from "./core/save";
+import {NAME_MAX, scoreboard, type ScoreRow} from "./db/scores";
 import {isMuted, resumeAudio, setMusicIntensity, sfx, suspendAudio, toggleMute, unlock} from "./fx/audio";
 import {clearInput, HELP, isTouch, pollPads, readInput, setPadHandler, setupInput} from "./player/input";
 import {detectTier, Governor, TIER_SETTINGS, type TierSettings} from "./render/tier";
@@ -47,6 +51,7 @@ import {View} from "./render/view";
 import {drawHud, message} from "./ui/hud";
 import {
     closeSheet,
+    esc,
     farmSelectBody,
     hideIntro,
     howToBody,
@@ -202,6 +207,7 @@ function showMenu() {
         {label: "New game", action: begin(0)},
         {label: "Random farm", hint: "endless", action: begin(0, "random")},
         {label: "Level select", disabled: save.reached === 0, action: levelSelect},
+        {label: "High scores", action: () => highScores()},
         {label: "How to play", action: () => howTo()},
         {
             label: save.assist ? "Assist: on" : "Assist: off",
@@ -218,6 +224,84 @@ function levelSelect() {
         body: farmSelectBody(save.reached, "classic", 0, (n) => (closeSheet(), startRun(n))),
         actions: [{label: "Back", kbd: "Esc", action: closeSheet}],
     });
+}
+
+const board = scoreboard("clucky_egg");
+
+function scoresBody(rows: ScoreRow[], mine?: ScoreRow) {
+    if (!rows.length) return `<p class="cr-note">No scores yet. Be the first on the board.</p>`;
+    const li = (r: ScoreRow) =>
+        `<li${r === mine ? ` class="mine"` : ""}><span>${esc(r.username)}</span><em>${esc(r.level_reached ?? "")}</em><b>${r.score}</b></li>`;
+    return `<ol class="scores">${rows.map(li).join("")}</ol>`;
+}
+
+/** The board as a sheet; `then` runs on Back (the game-over dialog gets its focus back). */
+async function highScores(then?: () => void, mine?: {username: string; score: number}) {
+    const back = () => (closeSheet(), then?.());
+    const open = (body: string) =>
+        showSheet({
+            title: "High scores",
+            body,
+            actions: [{label: "Back", primary: true, kbd: "Esc", action: back}],
+            onBack: back,
+        });
+    if (!board.enabled)
+        return open(
+            `<p class="cr-note">Online high scores aren't available in this version. Your best is ${bestFor(save.assist)}.</p>`
+        );
+    open(`<p class="cr-note">Loading&hellip;</p>`);
+    try {
+        const rows = await board.top();
+        const hit = mine && rows.find((r) => r.username === mine.username && r.score === mine.score);
+        if (sheetOpen()) open(scoresBody(rows, hit));
+    } catch (err) {
+        console.warn(err);
+        if (sheetOpen()) open(`<p class="cr-note">The high-score board can't be reached right now.</p>`);
+    }
+}
+
+/** At game over: if the score makes the board, ask for a name, send it and show the board. */
+async function offerScore(g: Game) {
+    let rows: ScoreRow[];
+    try {
+        rows = await board.top();
+    } catch (err) {
+        return console.warn(err);
+    }
+    if (game !== g || !board.qualifies(g.score, rows) || sheetOpen()) return;
+    const refocus = () => showPause("over");
+    const form = document.createElement("form");
+    form.className = "name-form";
+    form.innerHTML = `<p class="cr-note">Score ${g.score} makes the top ${board.limit}. Sign the board, farmer.</p>
+<label for="hs-name">Your name</label>
+<input id="hs-name" name="name" maxlength="${NAME_MAX}" autocomplete="nickname" spellcheck="false" required />`;
+    const input = form.querySelector("input")!;
+    input.value = save.name;
+    const send = async () => {
+        const name = input.value.trim();
+        if (!name) return input.focus();
+        setName(name);
+        // Assisted runs share the board but say so, as the game-over line does.
+        const reached = `${g.mode === "random" ? "Random farm" : "Level"} ${g.n + 1} - ${g.level.name}${g.assist ? " · assist" : ""}`;
+        try {
+            await board.submit(name, g.score, reached);
+        } catch (err) {
+            console.warn(err);
+        }
+        if (sheetOpen()) highScores(refocus, {username: name.slice(0, NAME_MAX), score: g.score});
+    };
+    form.addEventListener("submit", (e) => (e.preventDefault(), send()));
+    showSheet({
+        title: "New high score",
+        body: form,
+        actions: [
+            {label: "Submit", kbd: "Enter", primary: true, action: send},
+            {label: "Skip", kbd: "Esc", action: () => (closeSheet(), refocus())},
+        ],
+        onBack: () => (closeSheet(), refocus()),
+    });
+    input.focus({preventScroll: true});
+    input.select();
 }
 
 function howTo(then?: () => void) {
@@ -295,6 +379,7 @@ function onEvent(e: GameEvent) {
     if (e === "over") {
         record(g.score, g.n, g.assist);
         showPause("over");
+        if (board.enabled) offerScore(g);
     }
 }
 
@@ -416,7 +501,7 @@ function inMenu() {
 
 function wireEvents() {
     addEventListener("keydown", (e) => {
-        if (e.repeat) return;
+        if (e.repeat || (e.target instanceof HTMLInputElement && e.code !== "Escape")) return;
         if (e.code === "Escape") {
             if (menuBack()) return;
             if (game && game.phase !== "over") togglePause();

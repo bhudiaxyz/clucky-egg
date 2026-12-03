@@ -50,6 +50,7 @@ import {
     type Lift,
 } from "../src/core/physics";
 import { classifyGpu, Governor, type Tier } from "../src/render/tier";
+import { scoreboard } from "../src/db/scores";
 
 const idle: Input = { left: false, right: false, up: false, down: false, jump: false };
 const keys = (o: Partial<Input>): Input => ({ ...idle, ...o });
@@ -552,5 +553,15 @@ for (const [renderer, mobile, cores, want] of tiers) assert.equal(classifyGpu({ 
     assert.equal(steps, 0, "30 fps (Low Power Mode) isn't slow");
     for (let i = 0; i < 400; i++) gov.frame(60);
     assert.ok(steps >= 1);
+}
+// High scores: no Supabase settings (Node has no import.meta.env) means offline, no requests.
+{
+    const board = scoreboard("clucky_egg", 3);
+    assert.equal(board.enabled, false, "no settings: offline");
+    const row = (score: number) => ({ username: "a", score, played_at: "", level_reached: null });
+    assert.ok(board.qualifies(5, [row(9)]), "a short board takes any score");
+    assert.ok(!board.qualifies(0, []), "zero never makes the board");
+    assert.ok(!board.qualifies(4, [row(9), row(6), row(4)]), "a tie with the last row doesn't");
+    assert.ok(board.qualifies(5, [row(9), row(6), row(4)]));
 }
 console.log("check: all passed");

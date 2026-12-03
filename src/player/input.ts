@@ -108,7 +108,12 @@ function syncTouch() {
 export function setupInput() {
     addEventListener("keydown", (e) => {
         const k = KEYS[e.code];
-        if (!k || (e.target instanceof HTMLButtonElement && !document.body.classList.contains("playing"))) return;
+        if (
+            !k ||
+            e.target instanceof HTMLInputElement ||
+            (e.target instanceof HTMLButtonElement && !document.body.classList.contains("playing"))
+        )
+            return;
         if (k === "jump" && !e.repeat) jumpAt = performance.now();
         held[k] = true;
         e.preventDefault();

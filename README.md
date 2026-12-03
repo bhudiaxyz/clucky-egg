@@ -28,6 +28,7 @@ Add `?tier=low` (or `mobile-high`, `high`) to the address to force a graphics ti
 - **Movement.** Platforms are solid, so ladders are the way up. Jumps are committed once you leave the ground, and high enough to clear any creature with room to spare under the floor above. Hold up (or press it mid-air) to jump onto a ladder; a ▲ or ▼ over Harry shows one is in reach. A jump pressed just after you run off a ledge still counts. Falling any distance is safe; only the bottom of the screen kills. Lifts rise and wrap, and carrying you into the ceiling is fatal.
 - **Five lives**, an extra one every 10,000 points. After a lost life you blink for a moment and nothing can touch you.
 - **Assist mode** (main menu): slower creatures and a slower clock, with its own best score.
+- **High scores** (main menu): an online top ten. A game over that makes it asks for your name; assisted runs are marked.
 - **Passes** (after the original): 1 hens and a caged duck · 2 the Mother Duck loose, no hens · 3 both · 4 more hens and bugs on the wing · 5+ faster, three fliers.
 - **Hand-built farms and endless generated ones.** The eight classic layouts, then from level 40 (or from level 1 in *Random farm*) farms generated from a seed and proven completable by a solver.
 - **A whole barnyard.** Hen, chick, barn rat, rooster, dung beetle, ladybird, snail, ant, caterpillar, hedgehog, goose, mole, barn spider; fliers: bumblebee, barn bat, moth, dragonfly; and the Mother Duck. Each has its own speed and voxel rig.
