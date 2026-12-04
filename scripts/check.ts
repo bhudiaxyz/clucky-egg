@@ -219,6 +219,17 @@ function run(b: Body, t: string, lifts: Lift[], inp: Input, seconds: number, onT
     b.x = 8 * CELL + 1;
     run(b, t, [], keys({ down: true }), 4);
     assert.equal(b.y + BODY_H, 80, "climbed back down");
+    // Loose grabs: Up takes the ladder from a few px off-centre, and sideways steps off near a floor.
+    const near = newBody(8 * CELL + 4 - 6, 80);
+    run(near, t, [], keys({ up: true }), 0.3);
+    assert.equal(near.mode, "climb", "Up a little off-centre takes the ladder");
+    near.y = 6 * CELL + 2 - BODY_H;
+    run(near, t, [], keys({ right: true }), 0.3);
+    assert.ok(near.mode === "ground" && near.y + BODY_H === 6 * CELL, "steps off 2 px below the floor");
+    const foot = newBody(8 * CELL + 4, 80);
+    run(foot, t, [], keys({ up: true }), 0.05);
+    run(foot, t, [], keys({ left: true }), 0.3);
+    assert.ok(foot.mode === "ground" && foot.y + BODY_H === 80, "steps off near the ladder's foot");
     // Platforms are solid from below: no jumping up through row 6.
     const b2 = newBody(3 * CELL, 80);
     stepHarry(b2, keys({ jump: true }), t, [], TICK, nothing);

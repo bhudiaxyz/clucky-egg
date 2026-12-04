@@ -44,8 +44,11 @@ export const GRAVITY = 710;
 export const JUMP_V = 185;
 /** Seconds after walking off a ledge in which Jump still jumps (coyote time). */
 export const COYOTE = 0.08;
-/** Mid-air, a ladder this far (px) either side of Harry's centre still catches him. */
-const AIR_REACH = 3;
+/** A ladder this far (px) either side of Harry's centre still catches him: on the ground, mid-air. */
+const GROUND_REACH = 3;
+const AIR_REACH = 5;
+/** Off a ladder sideways: feet within this many px of a floor's surface snap onto it. */
+const STEP_OFF = 3;
 export const MAX_FALL = 240;
 export const LIFT_W = 16;
 export const LIFT_SPEED = 20;
@@ -202,7 +205,7 @@ function grab(t: string, b: Body, up: boolean, down: boolean, reach = 0): { c: n
 /** Ladders Harry could take right now: 1 up, 2 down, 3 both, 0 none (render: the ladder prompt). */
 export function ladderAt(t: string, b: Body): number {
     if (b.mode === "climb") return 0;
-    const reach = b.mode === "air" ? AIR_REACH : 0;
+    const reach = b.mode === "air" ? AIR_REACH : GROUND_REACH;
     return (grab(t, b, true, false, reach) ? 1 : 0) | (grab(t, b, false, true, reach) ? 2 : 0);
 }
 
@@ -224,7 +227,7 @@ export function stepHarry(b: Body, inp: Input, t: string, lifts: Lift[], dt: num
             if (overlapsSolid(t, b.x, b.y)) return "crush";
         }
         if (dir) b.face = dir as 1 | -1;
-        const g = (inp.up || inp.down) && !inp.jump ? grab(t, b, inp.up, inp.down) : null;
+        const g = (inp.up || inp.down) && !inp.jump ? grab(t, b, inp.up, inp.down, GROUND_REACH) : null;
         if (inp.jump) {
             b.mode = "air";
             b.vy = -JUMP_V;
@@ -261,9 +264,9 @@ export function stepHarry(b: Body, inp: Input, t: string, lifts: Lift[], dt: num
         const feet = Math.min(b.bot, Math.max(b.top, feet0 + ((inp.down ? 1 : 0) - (inp.up ? 1 : 0)) * CLIMB * dt));
         b.dist += Math.abs(feet - feet0);
         b.y = feet - BODY_H;
-        // Level with a platform row (a ladder passing through a floor): step off sideways.
+        // Near a floor (one the ladder passes through, or the one at its foot): step off sideways.
         const k = Math.round(feet / CELL);
-        if (dir && Math.abs(feet - k * CELL) < 1.5 && tileAt(t, Math.floor((b.x + BODY_W / 2) / CELL), k) === "T") {
+        if (dir && Math.abs(feet - k * CELL) < STEP_OFF && floor(t, Math.floor((b.x + BODY_W / 2) / CELL), k)) {
             b.y = k * CELL - BODY_H;
             b.mode = "ground";
             b.face = dir as 1 | -1;

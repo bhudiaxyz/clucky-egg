@@ -395,7 +395,7 @@ function onEvent(e: GameEvent) {
             const egg = g.level.eggs[i];
             if (egg) view.burst(egg.x, egg.y, COLORS.eggCycle[i % 5], 12, 3);
         }
-        message(`Farm cleared! Bonus ${Math.floor(g.time)}`, 2200);
+        message(`Farm cleared! Bonus ${Math.floor(g.time)}`, 2200, true);
     }
     if (e === "over") {
         record(g.score, g.n, g.assist);

@@ -7,7 +7,8 @@
  * Operations
  *   - drawHud(game, best): writes each field only when its text or style actually changed,
  *     since identical DOM writes still cost a style recalculation every frame on phones.
- *   - message(text, ms): a fading status line (extra life, the duck breaking loose).
+ *   - message(text, ms, big): a fading status line (extra life, the duck breaking loose); big
+ *     is larger and centred on the farm (farm cleared).
  *
  * Highlights
  *   - The bonus bar turns red and blinks under 20%, and shows an ice-blue "frozen" glow while
@@ -53,9 +54,10 @@ export function drawHud(g: Game, best: number) {
     flag("frozen", $("hud"), "frozen", g.freeze > 0 && g.phase === "play");
 }
 
-export function message(text: string, ms = 1800) {
+export function message(text: string, ms = 1800, big = false) {
     const el = $("h-msg");
     el.textContent = text;
+    el.classList.toggle("big", big);
     el.classList.add("show");
     clearTimeout(msgTimer);
     msgTimer = window.setTimeout(() => el.classList.remove("show"), ms);

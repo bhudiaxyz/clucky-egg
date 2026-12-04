@@ -26,7 +26,7 @@ main.ts  ──►  Game (core/, pure)   ◄── scripts/check.ts (headless)
 
 ## 5. Movement (`core/physics.ts`)
 
-Fixed 120 Hz, pixels. Harry is a 6 × 14 box. Walk 44 px/s, climb 34, jump 185 px/s up under 710 px/s²: a 24 px hop lasting 0.52 s and covering 22.9 px (so two-cell gaps, not three), with direction fixed at take-off. Up / Down held at take-off, or pressed mid-air, catches any ladder within 3 px of Harry's centre: a jump onto a ladder. Coyote time: for 80 ms after walking off a ledge, Jump still takes off (`COYOTE`); with the 100 ms input buffer, late and early presses both count. Platforms are solid from every side. Ladder cells and lifts are one-way to land on. Falling any distance is safe; the bottom edge and lift crushes kill.
+Fixed 120 Hz, pixels. Harry is a 6 × 14 box. Walk 44 px/s, climb 34, jump 185 px/s up under 710 px/s²: a 24 px hop lasting 0.52 s and covering 22.9 px (so two-cell gaps, not three), with direction fixed at take-off. Up / Down held at take-off, or pressed mid-air, catches any ladder within 5 px of Harry's centre: a jump onto a ladder. On the ground, Up / Down takes a ladder within 3 px (`GROUND_REACH`), and Left / Right steps off a ladder whenever the feet are within 3 px of a floor it passes through or stands on (`STEP_OFF`). Coyote time: for 80 ms after walking off a ledge, Jump still takes off (`COYOTE`); with the 100 ms input buffer, late and early presses both count. Platforms are solid from every side. Ladder cells and lifts are one-way to land on. Falling any distance is safe; the bottom edge and lift crushes kill.
 
 ## 6. The solver (`world/solver.ts`)
 
