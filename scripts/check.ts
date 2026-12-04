@@ -51,6 +51,7 @@ import {
 } from "../src/core/physics";
 import { classifyGpu, Governor, type Tier } from "../src/render/tier";
 import { scoreboard } from "../src/db/scores";
+import { addLocalScore, LOCAL_MAX, localQualifies, save } from "../src/core/save";
 
 const idle: Input = { left: false, right: false, up: false, down: false, jump: false };
 const keys = (o: Partial<Input>): Input => ({ ...idle, ...o });
@@ -563,5 +564,19 @@ for (const [renderer, mobile, cores, want] of tiers) assert.equal(classifyGpu({ 
     assert.ok(!board.qualifies(0, []), "zero never makes the board");
     assert.ok(!board.qualifies(4, [row(9), row(6), row(4)]), "a tie with the last row doesn't");
     assert.ok(board.qualifies(5, [row(9), row(6), row(4)]));
+}
+// The local High scores table: best first, ties to the earlier run, the top LOCAL_MAX kept.
+{
+    save.scores = [];
+    assert.ok(!localQualifies(0), "a zero score never makes the table");
+    for (let i = 0; i < LOCAL_MAX + 2; i++) addLocalScore(`p${i}`, (i % 5) * 100 + 100, "Level 1", `2026-01-${10 + i}`);
+    assert.equal(save.scores.length, LOCAL_MAX, "the table keeps the top ten");
+    const sc = save.scores.map((r) => r.score);
+    assert.deepEqual(sc, [...sc].sort((a, b) => b - a), "best first");
+    assert.equal(save.scores[0].username, "p4", "a tie goes to whoever got there first");
+    assert.ok(!localQualifies(sc[sc.length - 1]), "equalling the lowest score doesn't knock it off");
+    assert.equal(addLocalScore("x", 50, "Level 1"), undefined, "too low a score isn't added");
+    assert.equal(addLocalScore("top", 9999, "Level 9")?.username, "top", "a new best goes in (and is returned to highlight)");
+    assert.equal(save.scores[0].username, "top");
 }
 console.log("check: all passed");

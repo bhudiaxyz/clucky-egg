@@ -10,7 +10,9 @@
  *     never break an old save.
  *   - record(score, n): raises best and reached; writes only when something changed.
  *   - markHelpSeen(): the first-run How to play is shown once.
- *   - setName(name): remembers the name last signed on the online high-score board.
+ *   - setName(name): remembers the name last signed on a high-score table.
+ *   - localQualifies(score) / addLocalScore(name, score, level): this device's High scores
+ *     table (top LOCAL_MAX runs; the online Hall of Fame is db/scores.ts).
  *
  * Highlights
  *   - Every read and write is try / caught (private mode, quota): progress is nice to have,
@@ -18,6 +20,8 @@
  *
  * See also: main.ts (menu, game over); CONTRIBUTING.md "10. UI, menus and progress".
  */
+import type {ScoreRow} from "../db/scores";
+
 const KEY = "ce-save";
 
 export interface Save {
@@ -28,14 +32,19 @@ export interface Save {
     /** Assist mode on (slower creatures and clock), and its own best score. Added fields: old saves load with the defaults. */
     assist: boolean;
     bestAssist: number;
-    /** The last name signed on the online high-score board (db/scores.ts). */
+    /** The last name signed on a high-score table. */
     name: string;
+    /** This device's High scores, best first: the same rows as the online Hall of Fame's. */
+    scores: ScoreRow[];
 }
+
+/** How many runs the local High scores table keeps. */
+export const LOCAL_MAX = 10;
 
 export const save: Save = load();
 
 function load(): Save {
-    const base: Save = {best: 0, reached: 0, seenHelp: false, assist: false, bestAssist: 0, name: ""};
+    const base: Save = {best: 0, reached: 0, seenHelp: false, assist: false, bestAssist: 0, name: "", scores: []};
     try {
         return {...base, ...JSON.parse(localStorage.getItem(KEY) || "{}")};
     } catch {
@@ -70,6 +79,25 @@ export function toggleAssist() {
 export function setName(name: string) {
     save.name = name;
     write();
+}
+
+/** Whether a score makes this device's High scores table. */
+export const localQualifies = (score: number) =>
+    score > 0 && (save.scores.length < LOCAL_MAX || score > save.scores[save.scores.length - 1].score);
+
+/**
+ * Adds a run to the local table: best first, ties to whoever got there first (like the Hall of
+ * Fame), the top LOCAL_MAX kept. Returns the row (the table highlights it), or undefined if it
+ * didn't make it.
+ */
+export function addLocalScore(username: string, score: number, level: string, at = new Date().toISOString()) {
+    if (!localQualifies(score)) return undefined;
+    const row: ScoreRow = {username, score, level_reached: level, played_at: at};
+    save.scores = [...save.scores, row]
+        .sort((a, b) => b.score - a.score || a.played_at.localeCompare(b.played_at))
+        .slice(0, LOCAL_MAX);
+    write();
+    return row;
 }
 
 export function markHelpSeen() {
