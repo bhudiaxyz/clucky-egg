@@ -13,7 +13,7 @@
  * (menu buttons, dialogs, intro card, HUD bars) is the same solid chrome: a cream edge and a
  * hard drop shadow, so the splash, menus and game read as one theme.
  *
- * Colours come from core/palette.ts (applyUiColors writes --bg, --ink, --dim, --accent, --air,
+ * Colours come from render/palette.ts (applyUiColors writes --bg, --ink, --dim, --accent, --air,
  * --danger); the values below are fallbacks so the splash is right before any JS runs.
  */
 :root {

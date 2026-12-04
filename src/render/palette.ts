@@ -28,7 +28,7 @@
  * See also: render/view.ts, render/paint.ts, styles.css; CONTRIBUTING.md "11. Palette and themes".
  */
 import * as THREE from "three";
-import {rng} from "./random";
+import {rng} from "../core/random";
 
 /** Platform body texture: wood and hay (render/paint.ts). */
 export type RockStyle = "boards" | "beam" | "bale" | "crate" | "bark";

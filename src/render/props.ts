@@ -13,7 +13,7 @@
  *       ladder  Harry climbing hand over hand up and down a ladder
  *       lift    a rising platform with Harry riding it, wrapping from the top back to the bottom
  *       cage    the mother duck in her cage; the bars lift and she bursts out, then it resets
- *   - PROPS: the ids above, in Help order; HAZARDS: Help's text for each (name, tag line, description).
+ *   - PROPS: the ids above, in Help order (ui/menu.ts HAZARDS has their text).
  *
  * Usage
  *   render/view.ts uses the geometry; render/preview.ts calls propModel for Help.
@@ -22,7 +22,7 @@
  */
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { COLORS, hdr } from "../core/palette";
+import { COLORS, hdr } from "./palette";
 import { rng } from "../core/random";
 import { duckModel, harryModel, type Character } from "./characters";
 import { tileTextures } from "./paint";
@@ -58,39 +58,6 @@ export function seedPileGeometry() {
 
 export const PROPS = ["egg", "grain", "ladder", "lift", "cage"] as const;
 export type PropId = (typeof PROPS)[number];
-
-export const HAZARDS: { id: PropId; name: string; meta: string; blurb: string }[] = [
-    {
-        id: "egg",
-        name: "Eggs",
-        meta: "twelve a level · 100 each",
-        blurb: "Collect all twelve to clear the level. They glint, so they are easy to spot, and they stay collected even if you lose a life.",
-    },
-    {
-        id: "grain",
-        name: "Grain",
-        meta: "ten piles · 50 each",
-        blurb: "Take a pile and the bonus clock freezes for a moment. Leave it, and the first creature to reach it stops to eat it.",
-    },
-    {
-        id: "ladder",
-        name: "Ladders",
-        meta: "the only way up",
-        blurb: "Platforms are solid: jumping can't get you through them. Press up or down beside a ladder to grab it, and left or right at a floor to step off. Creatures use them too.",
-    },
-    {
-        id: "lift",
-        name: "Lifts",
-        meta: "rise and wrap",
-        blurb: "Jump on and ride up. When a lift reaches the top of the screen it wraps back to the bottom, and so does anything on it: get off before the top, or lose a life.",
-    },
-    {
-        id: "cage",
-        name: "The cage",
-        meta: "top left",
-        blurb: "The Mother Duck watches from her cage. Finish all eight farms and she breaks loose on the next round, homing in on you through walls and floors.",
-    },
-];
 
 const bar = (w: number, h: number, d: number, color: number, x = 0, y = 0, z = 0) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));

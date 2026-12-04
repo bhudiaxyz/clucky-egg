@@ -23,7 +23,7 @@
  *   main.ts: const view = new View(app, TIER_SETTINGS[tier]); view.sync(game, dt) each frame.
  *
  * Highlights
- *   - Game px → world: x / 8 and H − y / 8 (y flips: the game counts rows downward).
+ *   - Game px → world: wx(x) = x / CELL and wy(y) = H − y / CELL (y flips: the game counts rows downward).
  *   - Neon materials use toneMapped: false with HDR colours, so they alone cross the bloom
  *     threshold: eggs, edge strips, lift lights, the duck's eyes, sparks.
  *   - Textures are painted at runtime into tiny canvases with nearest filtering: no image files.
@@ -31,7 +31,7 @@
  *   - A respawn after a death keeps the same Level, so nothing is rebuilt but the creatures;
  *     per-frame state (eggs, grain, lifts) is all read from the Game.
  *
- * See also: core/game.ts, core/palette.ts, fx/effects.ts, render/tier.ts; CONTRIBUTING.md "9. Rendering".
+ * See also: core/game.ts, render/palette.ts, fx/effects.ts, render/tier.ts; CONTRIBUTING.md "9. Rendering".
  */
 import * as THREE from "three";
 import {EffectComposer} from "three/examples/jsm/postprocessing/EffectComposer.js";
@@ -44,16 +44,22 @@ import {mergeGeometries} from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import {CAGE, DEAD_TIME, type Game} from "../core/game";
 import {BODY_H, BODY_W, ladderAt, LIFT_W, overlapsSolid} from "../core/physics";
 import {creatureInfo} from "../core/creatures";
-import {COLORS, hdr, type Theme, themeFor} from "../core/palette";
+import {COLORS, hdr, type Theme, themeFor} from "./palette";
 import {rng} from "../core/random";
-import {H, type Level, W} from "../world/levels";
+import {CELL, H, type Level, TIER_ROWS, W} from "../world/levels";
 import {Effects} from "../fx/effects";
 import type {TierSettings} from "./tier";
 import {backdropTextures, rockTexture, seedOf, tileTextures} from "./paint";
 import {eggGeometry, seedPileGeometry} from "./props";
 import {type Character, duckModel, harryModel, type Mode, modelFor} from "./characters";
+import {VOX} from "./voxel";
 
 const DEPTH = 1.2; // block depth (z)
+/** Game px to world units: one world unit is one CELL; y flips, since the game counts rows downward. */
+const wx = (px: number) => px / CELL;
+const wy = (py: number) => H - py / CELL;
+/** The cage stands on the top tier. */
+const CAGE_FLOOR = H - TIER_ROWS[0];
 /** Harry's voxel model is drawn at 85% of his 1 × 2 cell box, from the feet. */
 const HARRY_SCALE = 0.85;
 const FOV = 30;
@@ -311,12 +317,12 @@ export class View {
     }
 
     burst(px: number, py: number, color: number, n: number, speed = 4, gravity?: number) {
-        this.effects.burst(px / 8, H - py / 8, hdr(color, 2.2), n, speed, gravity);
+        this.effects.burst(wx(px), wy(py), hdr(color, 2.2), n, speed, gravity);
     }
 
     /** A blocky voxel halo and light flash at a game-pixel position (egg pickups). */
     halo(px: number, py: number, color: number) {
-        this.effects.halo(px / 8, H - py / 8, hdr(color, 2.4));
+        this.effects.halo(wx(px), wy(py), hdr(color, 2.4));
     }
 
     sync(g: Game, dt: number) {
@@ -328,7 +334,7 @@ export class View {
         // Lifts: slab and shaft light ride the game's lift positions.
         g.lifts.forEach((l, i) => {
             const v = this.liftViews[i];
-            if (v) v.position.set(l.x / 8 + LIFT_W / 16, H - l.y / 8, 0);
+            if (v) v.position.set(wx(l.x) + wx(LIFT_W) / 2, wy(l.y), 0);
             // About a second from carrying a rider into something solid: the underside flashes red.
             const near = overlapsSolid(g.level.tiles, l.x + 1, l.y - BODY_H - 22, LIFT_W - 2, 22);
             const m = this.liftGlows[i];
@@ -360,13 +366,13 @@ export class View {
             const d = g.duck;
             const caged = d.state !== "free";
             this.duckV.group.visible = true;
-            if (caged) this.duckV.group.position.set(CAGE.x / 8, H - 5 + 0.12, 0);
-            else this.duckV.group.position.set(d.x / 8, H - d.y / 8 - 0.75, 0);
+            if (caged) this.duckV.group.position.set(wx(CAGE.x), CAGE_FLOOR + 0.12, 0);
+            else this.duckV.group.position.set(wx(d.x), wy(d.y) - 0.75, 0);
             const want = caged ? FACE_R + 0.4 : d.vx >= 0 ? FACE_R : FACE_L;
             this.duckV.group.rotation.y += (want - this.duckV.group.rotation.y) * Math.min(1, dt * 8);
             this.duckV.group.rotation.x = Math.sin(t * 1.9) * SWAY;
             this.duckV.pose({dt, t, phase: 0, mode: caged ? "idle" : "walk", land: 0});
-            this.placeBlob(this.duckBlob, g.level.tiles, d.x / 8, H - d.y / 8 - 0.75);
+            this.placeBlob(this.duckBlob, g.level.tiles, wx(d.x), wy(d.y) - 0.75);
             this.duckBlob.visible = this.duckBlob.visible && !caged;
         } else if (this.duckV) this.duckV.group.visible = false;
 
@@ -375,7 +381,7 @@ export class View {
         g.hens.forEach((h, i) => {
             const v = this.walkers[i];
             if (!v) return;
-            v.group.position.set(h.x / 8, H - h.feet / 8, 0);
+            v.group.position.set(wx(h.x), wy(h.feet), 0);
             const want = h.mode === "climb" ? 0 : h.dir > 0 ? FACE_R : FACE_L;
             v.face += (want - v.face) * turn;
             // Not on a ladder: a slow turn toward and away from the camera, and a lean into the stride.
@@ -385,12 +391,12 @@ export class View {
             v.group.rotation.z = h.mode === "eat" ? Math.sin(t * 14 + i) * 0.1 : -sway * 0.35;
             const mode: Mode = h.mode === "eat" ? "eat" : h.mode === "climb" ? "climb" : "walk";
             v.pose({dt, t: t + i, phase: h.dist * STRIDE, mode, land: 0, reach: 0});
-            this.placeBlob(v.blob, g.level.tiles, h.x / 8, H - h.feet / 8);
+            this.placeBlob(v.blob, g.level.tiles, wx(h.x), wy(h.feet));
         });
         g.flyers.forEach((f, i) => {
             const v = this.flyers[i];
             if (!v) return;
-            v.group.position.set(f.x / 8, H - f.y / 8 - 0.4 + Math.sin(f.phase * 3) * 0.1, 0);
+            v.group.position.set(wx(f.x), wy(f.y) - 0.4 + Math.sin(f.phase * 3) * 0.1, 0);
             const want = f.dir > 0 ? FACE_R : FACE_L;
             v.face += (want - v.face) * turn;
             // Bank with the bob, and yaw a little either side of the line of flight.
@@ -414,8 +420,8 @@ export class View {
         let x = W / 2,
             y = H / 2;
         if (show) {
-            x = (b.x + BODY_W / 2) / 8;
-            y = H - (b.y + BODY_H) / 8;
+            x = wx(b.x + BODY_W / 2);
+            y = wy(b.y + BODY_H);
             let s = 1;
             const climbing = b.mode === "climb";
             const want = climbing && g.phase === "play" ? 0 : b.face > 0 ? FACE_R : FACE_L;
@@ -544,7 +550,7 @@ export class View {
         const make = (kind: string, fly: boolean): Alive => {
             const info = creatureInfo(kind);
             const m = modelFor(kind, jitter(info.preview, pal));
-            const scale = fly ? 1.6 : m.h * 0.125 > CREATURE_CELLS ? CREATURE_CELLS / (m.h * 0.125) : CREATURE_CELLS;
+            const scale = fly ? 1.6 : m.h * VOX > CREATURE_CELLS ? CREATURE_CELLS / (m.h * VOX) : CREATURE_CELLS;
             m.group.scale.setScalar(scale);
             m.group.traverse((o) => (o.castShadow = this.ts.shadowMap > 0));
             const blob = this.makeBlob(fly ? 0 : 0.9);
@@ -681,7 +687,7 @@ export class View {
         this.liftViews = lv.lifts.map((l) => {
             const grp = new THREE.Group();
             const slab = new THREE.Mesh(
-                new THREE.BoxGeometry(LIFT_W / 8, 0.24, 0.9),
+                new THREE.BoxGeometry(wx(LIFT_W), 0.24, 0.9),
                 new THREE.MeshStandardMaterial({
                     map: this.tex.belt,
                     bumpMap: this.tex.belt,
@@ -692,7 +698,7 @@ export class View {
             );
             slab.position.y = -0.12;
             const glow = new THREE.Mesh(
-                new THREE.BoxGeometry(LIFT_W / 8 + 0.04, 0.06, 0.06),
+                new THREE.BoxGeometry(wx(LIFT_W) + 0.04, 0.06, 0.06),
                 new THREE.MeshBasicMaterial({color: hdr(COLORS.liftGlow, 1.8), toneMapped: false})
             );
             glow.position.set(0, -0.02, 0.48);
@@ -700,10 +706,10 @@ export class View {
             grp.add(shadows(slab), glow);
             this.level.add(grp);
             const lane = new THREE.Mesh(
-                new THREE.PlaneGeometry(LIFT_W / 8, H),
+                new THREE.PlaneGeometry(wx(LIFT_W), H),
                 new THREE.MeshBasicMaterial({color: COLORS.lift, transparent: true, opacity: 0.07, depthWrite: false})
             );
-            lane.position.set(l.x / 8 + LIFT_W / 16, H / 2, -DEPTH / 2 - 0.01);
+            lane.position.set(wx(l.x) + wx(LIFT_W) / 2, H / 2, -DEPTH / 2 - 0.01);
             this.level.add(lane);
             return grp;
         });
@@ -715,8 +721,8 @@ export class View {
                 color: hdr(COLORS.egg, EGG_GLOW),
                 toneMapped: false
             }));
-            m.userData.y = H - e.y / 8;
-            m.position.set(e.x / 8, m.userData.y, 0);
+            m.userData.y = wy(e.y);
+            m.position.set(wx(e.x), m.userData.y, 0);
             m.scale.setScalar(1.15);
             m.rotation.y = i;
             this.level.add(m);
@@ -732,7 +738,7 @@ export class View {
         this.piles = lv.seeds.map((s) => {
             const m = new THREE.Mesh(pileGeo, pileMat);
             m.scale.setScalar(1.3);
-            m.position.set(s.x / 8, H - (s.y + 3) / 8, 0);
+            m.position.set(wx(s.x), wy(s.y + 3), 0);
             this.level.add(shadows(m));
             return m;
         });
@@ -754,7 +760,7 @@ export class View {
         const lamp = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.04, 0.04), glowMat);
         lamp.position.set(0, 3.12, 0.55);
         cg.add(bars, top, base, lamp);
-        cg.position.set(CAGE.x / 8, H - 5, 0);
+        cg.position.set(wx(CAGE.x), CAGE_FLOOR, 0);
         this.level.add(shadows(cg));
         this.cage = {group: cg, bars, glow: glowMat};
 
@@ -772,8 +778,8 @@ export class View {
             this.level.add(b);
             this.placeBlob(b, tiles, wx, feet);
         };
-        lv.eggs.forEach((e) => still(e.x / 8, H - (e.y + 4) / 8, 0.45));
-        lv.seeds.forEach((s) => still(s.x / 8, H - (s.y + 3) / 8, 0.6));
+        lv.eggs.forEach((e) => still(wx(e.x), wy(e.y + 4), 0.45));
+        lv.seeds.forEach((s) => still(wx(s.x), wy(s.y + 3), 0.6));
         this.harry.group.traverse((o) => (o.castShadow = this.ts.shadowMap > 0));
         this.lastX = undefined;
         void DEAD_TIME;

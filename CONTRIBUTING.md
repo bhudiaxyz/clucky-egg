@@ -50,7 +50,7 @@ Idle (battery and heat on phones and tablets, `main.ts`): when nothing moves (pa
 
 ### 9.1 Characters (`characters.ts`)
 
-Voxel parts hung from joints (one voxel = 1/8 unit), at most two meshes per part (lit and glow), faces culled to those exposed to air. Poses are eased toward targets, so idle → walk → climb → jump → fall blend. Harry is a farmer, built to look nothing like Mayhem Miner's miner: a wide floppy straw hat, ginger beard and moustache with a straw in his teeth, red-and-cream flannel with rolled sleeves, a blue neckerchief, faded denim dungarees (bib pocket, brass buttons, knee patches) and green wellies. `fowl()` builds hen, rooster and goose; the rest are individual rigs. Small creatures are drawn up to 1.5× larger than life so their reach reads. Every character (play, the attract farm, How to play's previews) is a voxel model; there are no sprites. In play, creatures, eggs and grain carry a subtle idle 3D sway (`view.ts` `SWAY`: yaw, tilt and lean; off with reduced motion) so they read as solid. Eggs spin slowly under a precessing two-axis wobble, rocking on their base as they turn.
+Voxel parts hung from joints (`voxel.ts` `voxelPart`; one voxel `VOX` = 1/8 unit, one game pixel), at most two meshes per part (lit and glow), faces culled to those exposed to air. Poses are eased toward targets, so idle → walk → climb → jump → fall blend. Harry is a farmer, built to look nothing like Mayhem Miner's miner: a wide floppy straw hat, ginger beard and moustache with a straw in his teeth, red-and-cream flannel with rolled sleeves, a blue neckerchief, faded denim dungarees (bib pocket, brass buttons, knee patches) and green wellies. `fowl()` builds hen, rooster and goose; the rest are individual rigs. Small creatures are drawn up to 1.5× larger than life so their reach reads. Every character (play, the attract farm, How to play's previews) is a voxel model; there are no sprites. In play, creatures, eggs and grain carry a subtle idle 3D sway (`view.ts` `SWAY`: yaw, tilt and lean; off with reduced motion) so they read as solid. Eggs spin slowly under a precessing two-axis wobble, rocking on their base as they turn.
 
 ## 10. UI
 
@@ -62,7 +62,7 @@ Splash doubles as the main menu over a live attract farm, with an Assist toggle.
 
 ## 11. Palette and themes
 
-`core/palette.ts`: `COLORS.ui` is the UI palette above (written into CSS variables at start-up); one theme per hand-built farm, its backdrop a dark farm sky (dawn, barn, night, fields, twilight, harvest moon); every other level gets a seeded theme (golden-ratio hue steps) so each pass looks different. Eggs, sparks, the ladder prompt and lift lights are HDR so only they bloom.
+`render/palette.ts`: `COLORS.ui` is the UI palette above (written into CSS variables at start-up); one theme per hand-built farm, its backdrop a dark farm sky (dawn, barn, night, fields, twilight, harvest moon); every other level gets a seeded theme (golden-ratio hue steps) so each pass looks different. Eggs, sparks, the ladder prompt and lift lights are HDR so only they bloom.
 
 ## 13. Input
 

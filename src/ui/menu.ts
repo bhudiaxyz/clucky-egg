@@ -27,8 +27,42 @@
  */
 import {bandName} from "../core/difficulty";
 import {ALL_CREATURES} from "../core/creatures";
-import {HAZARDS} from "../render/props";
+import type {PropId} from "../render/props";
 import {farmFor, type Mode} from "../world/generate";
+
+/** How to play's text for each farm feature (render/props.ts draws them). */
+const HAZARDS: {id: PropId; name: string; meta: string; blurb: string}[] = [
+    {
+        id: "egg",
+        name: "Eggs",
+        meta: "twelve a level · 100 each",
+        blurb: "Collect all twelve to clear the level. They glint, so they are easy to spot, and they stay collected even if you lose a life.",
+    },
+    {
+        id: "grain",
+        name: "Grain",
+        meta: "ten piles · 50 each",
+        blurb: "Take a pile and the bonus clock freezes for a moment. Leave it, and the first creature to reach it stops to eat it.",
+    },
+    {
+        id: "ladder",
+        name: "Ladders",
+        meta: "the only way up",
+        blurb: "Platforms are solid: jumping can't get you through them. Press up or down beside a ladder to grab it, and left or right at a floor to step off. Creatures use them too.",
+    },
+    {
+        id: "lift",
+        name: "Lifts",
+        meta: "rise and wrap",
+        blurb: "Jump on and ride up. When a lift reaches the top of the screen it wraps back to the bottom, and so does anything on it: get off before the top, or lose a life.",
+    },
+    {
+        id: "cage",
+        name: "The cage",
+        meta: "top left",
+        blurb: "The Mother Duck watches from her cage. Finish all eight farms and she breaks loose on the next round, homing in on you through walls and floors.",
+    },
+];
 
 export interface MenuItem {
     label: string;

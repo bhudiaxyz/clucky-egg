@@ -25,11 +25,11 @@
  *   render/view.ts build(): platform = rockTexture(th.rockStyle, seed); back wall material uses
  *   backdropTextures(th, seed). View disposes them when the farm changes.
  *
- * See also: core/palette.ts (Theme), render/view.ts; CONTRIBUTING.md "11. Palette and themes".
+ * See also: render/palette.ts (Theme), render/view.ts; CONTRIBUTING.md "11. Palette and themes".
  */
 import * as THREE from "three";
 import { rng } from "../core/random";
-import { type RockStyle, type Theme } from "../core/palette";
+import { type RockStyle, type Theme } from "./palette";
 import { H, W } from "../world/levels";
 
 type Ctx = CanvasRenderingContext2D;

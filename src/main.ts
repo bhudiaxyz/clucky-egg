@@ -41,7 +41,7 @@
  */
 import "./styles.css";
 import {CLEAR_TIME, Game, type GameEvent, type Mode} from "./core/game";
-import {applyUiColors, COLORS} from "./core/palette";
+import {applyUiColors, COLORS} from "./render/palette";
 import {addLocalScore, bestFor, localQualifies, markHelpSeen, record, save, setName, toggleAssist} from "./core/save";
 import {NAME_MAX, scoreboard, type ScoreRow} from "./db/scores";
 import {isMuted, resumeAudio, setMusicIntensity, sfx, suspendAudio, toggleMute, unlock} from "./fx/audio";

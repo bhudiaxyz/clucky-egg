@@ -8,9 +8,6 @@
  *   are no sprites.
  *
  * Operations
- *   - voxelFaces(boxes): fills a voxel grid from boxes (later boxes paint over earlier ones)
- *     and returns only the faces exposed to air, split into lit and glowing sets. Each voxel
- *     gets a small brightness jitter so the cubes read individually. Pure, no DOM.
  *   - harryModel(): Harry, a farmer: a wide floppy straw hat with a band, a ginger beard and
  *     moustache with a straw in his teeth, a red-and-cream flannel shirt with rolled sleeves, a
  *     blue neckerchief, faded denim dungarees (bib pocket, brass buttons, knee patches) and
@@ -30,19 +27,16 @@
  * Highlights
  *   - One voxel is 1/8 unit: Harry is 8 × 16 voxels, the game's 8 px grid.
  *   - Models stand on the origin and face +x; z runs across the body (left / right side).
- *   - Each part is at most two meshes (lit + glow), however many voxels it has.
+ *   - Parts are render/voxel.ts voxelParts: at most two meshes each (lit + glow).
  *   - Each model reports its height `h` in voxels; small creatures are drawn larger so a rat
  *     still looks like what will hurt Harry (every creature's reach is about a farmer's height).
  *
- * See also: core/creatures.ts (the roster), render/view.ts (placement, facing, death tumble);
+ * See also: render/voxel.ts (the builder), core/creatures.ts (the roster), render/view.ts (placement, facing, death tumble);
  * CONTRIBUTING.md "9. Rendering" and "9.1 Characters".
  */
 import * as THREE from "three";
-import {COLORS} from "../core/palette";
-
-export const VOX = 1 / 8;
-/** [x, y, z, w, h, d, colour, glow?] in voxels. glow > 0 makes the voxels emit at that HDR strength. */
-export type Box = [number, number, number, number, number, number, number, number?];
+import {COLORS} from "./palette";
+import {type Box, VOX, voxelPart} from "./voxel";
 
 export type Mode = "idle" | "walk" | "climb" | "rise" | "fall" | "flail" | "cheer" | "eat";
 
@@ -68,93 +62,6 @@ export interface Character {
     h: number;
 
     pose(s: PoseState): void;
-}
-
-export interface FaceSet {
-    pos: number[];
-    nrm: number[];
-    col: number[];
-}
-
-/** Unit-cube faces as [normal, 4 corners], wound counter-clockwise seen from outside. */
-const FACES = [0, 1, 2].flatMap((ax) =>
-    [1, -1].map((s) => {
-        const u = (ax + 1) % 3,
-            v = (ax + 2) % 3;
-        const corner = (a: number, b: number) => {
-            const p = [0, 0, 0];
-            p[ax] = s > 0 ? 1 : 0;
-            p[u] = a;
-            p[v] = b;
-            return p;
-        };
-        const quad = [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)];
-        const n = [0, 0, 0];
-        n[ax] = s;
-        return {n, quad: s > 0 ? quad : quad.reverse()};
-    })
-);
-
-const key = (x: number, y: number, z: number) => `${x},${y},${z}`;
-
-export function voxelFaces(boxes: Box[]): { solid: FaceSet; glow: FaceSet } {
-    const grid = new Map<string, { x: number; y: number; z: number; c: number; g: number }>();
-    for (const [x0, y0, z0, w, h, d, c, g = 0] of boxes)
-        for (let x = x0; x < x0 + w; x++)
-            for (let y = y0; y < y0 + h; y++)
-                for (let z = z0; z < z0 + d; z++) grid.set(key(x, y, z), {x, y, z, c, g});
-    const solid: FaceSet = {pos: [], nrm: [], col: []};
-    const glow: FaceSet = {pos: [], nrm: [], col: []};
-    const rgb = new THREE.Color();
-    for (const {x, y, z, c, g} of grid.values()) {
-        const j = 0.9 + 0.16 * hash(x, y, z);
-        rgb.setHex(c).multiplyScalar(g > 0 ? g : j);
-        const set = g > 0 ? glow : solid;
-        for (const {n, quad} of FACES) {
-            if (grid.has(key(x + n[0], y + n[1], z + n[2]))) continue;
-            for (const i of [0, 1, 2, 0, 2, 3]) {
-                const q = quad[i];
-                set.pos.push(x + q[0], y + q[1], z + q[2]);
-                set.nrm.push(n[0], n[1], n[2]);
-                set.col.push(rgb.r, rgb.g, rgb.b);
-            }
-        }
-    }
-    return {solid, glow};
-}
-
-function hash(x: number, y: number, z: number) {
-    const h = Math.imul(x + 101, 73856093) ^ Math.imul(y + 211, 19349663) ^ Math.imul(z + 307, 83492791);
-    return ((h >>> 0) % 997) / 997;
-}
-
-function mesh(f: FaceSet, mat: THREE.Material) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(f.pos, 3));
-    g.setAttribute("normal", new THREE.Float32BufferAttribute(f.nrm, 3));
-    g.setAttribute("color", new THREE.Float32BufferAttribute(f.col, 3));
-    g.scale(VOX, VOX, VOX);
-    return new THREE.Mesh(g, mat);
-}
-
-/**
- * A voxel part hung from a joint: the joint sits at `at` (voxels, parent space) and the boxes
- * are shifted by `offset` (voxels) so the joint lands where the part should pivot.
- */
-function part(boxes: Box[], offset: number[], at: number[], extra: THREE.MeshStandardMaterialParameters = {}) {
-    const joint = new THREE.Group();
-    joint.position.set(at[0] * VOX, at[1] * VOX, at[2] * VOX);
-    const {solid, glow} = voxelFaces(boxes);
-    for (const [f, mat] of [
-        [solid, new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.75, ...extra})],
-        [glow, new THREE.MeshBasicMaterial({vertexColors: true, toneMapped: false})],
-    ] as const) {
-        if (!f.pos.length) continue;
-        const m = mesh(f, mat);
-        m.position.set(offset[0] * VOX, offset[1] * VOX, offset[2] * VOX);
-        joint.add(m);
-    }
-    return joint;
 }
 
 /** Ease rotation / position channels toward a target; k is the frame's blend (0 = frozen, 1 = snap). */
@@ -186,8 +93,8 @@ export function harryModel(): Character {
         [0, 4, 0, 2, 2, 2, overalls],
         [1, 4, 0, 1, 1, 2, patch],
     ];
-    const legs = [-1, 1].map((z) => part(legBoxes, [-1, -6, -1], [0, 6, z]));
-    const torso = part(
+    const legs = [-1, 1].map((z) => voxelPart(legBoxes, [-1, -6, -1], [0, 6, z]));
+    const torso = voxelPart(
         [
             // Dungarees: the body, a bib with a pocket and two brass buttons, straps over the shoulders.
             [0, 0, 0, 4, 5, 4, overalls],
@@ -215,8 +122,8 @@ export function harryModel(): Character {
         [0, 2, 0, 2, 1, 1, check],
         [0, 0, 0, 2, 2, 1, skin],
     ];
-    const arms = [-2.5, 2.5].map((z) => part(armBoxes, [-1, -4, -0.5], [0, 5, z]));
-    const head = part(
+    const arms = [-2.5, 2.5].map((z) => voxelPart(armBoxes, [-1, -4, -0.5], [0, 5, z]));
+    const head = voxelPart(
         [
             [0, 0, 0, 4, 3, 5, skin],
             [0, 0, 0, 1, 3, 5, beard],
@@ -354,7 +261,7 @@ interface Fowl {
 function fowl(o: Fowl): Character {
     const {len, bh, w, legH, neck} = o;
     const legs = [-1.5, 1.5].map((z) =>
-        part(
+        voxelPart(
             [
                 [0, 1, 0, 1, legH - 1, 1, o.leg],
                 [-1, 0, -1, 4, 1, 3, o.leg],
@@ -372,9 +279,9 @@ function fowl(o: Fowl): Character {
         [-3, bh - 1, Math.floor(w / 2) - 1, 1, 4, 3, o.tail[1] ?? o.tail[0]],
     ];
     if (o.sweep) boxes.push([-4, bh + 2, Math.floor(w / 2) - 1, 1, 4, 3, o.sweep], [-5, bh + 5, Math.floor(w / 2) - 1, 1, 3, 3, o.sweep]);
-    const body = part(boxes, [-bx, 0, -w / 2], [0, legH, 0]);
+    const body = voxelPart(boxes, [-bx, 0, -w / 2], [0, legH, 0]);
     const wings = [-1, 1].map((side) =>
-        part(
+        voxelPart(
             [
                 [0, 0, 0, len - 3, bh - 2, 1, o.wing],
                 [0, 0, 0, len - 3, 1, 1, shade(o.wing, 0.8)],
@@ -384,7 +291,7 @@ function fowl(o: Fowl): Character {
         )
     );
     const eyeZ = 1;
-    const head = part(
+    const head = voxelPart(
         [
             [0, 0, -1, 2, neck, 2, o.body],
             [0, neck, -1.5, 3, 3, 3, o.body],
@@ -479,7 +386,7 @@ const goose = (c: number) =>
     });
 
 function chick(c: number): Character {
-    const body = part(
+    const body = voxelPart(
         [
             [0, 0, 0, 5, 4, 4, c],
             [1, 0, 0, 3, 1, 4, shade(c, 0.85)],
@@ -492,7 +399,7 @@ function chick(c: number): Character {
         [-3, 0, -2],
         [0, 2, 0]
     );
-    const legs = [-1, 1].map((z) => part([[0, 0, 0, 2, 1, 1, 0xff8a2a], [0, 1, 0, 1, 1, 1, 0xff8a2a]], [-0.5, -2, -0.5], [0.5, 2, z]));
+    const legs = [-1, 1].map((z) => voxelPart([[0, 0, 0, 2, 1, 1, 0xff8a2a], [0, 1, 0, 1, 1, 1, 0xff8a2a]], [-0.5, -2, -0.5], [0.5, 2, z]));
     const group = new THREE.Group();
     group.add(body, ...legs);
     return {
@@ -513,7 +420,7 @@ function chick(c: number): Character {
 function rat(c: number): Character {
     const dk = shade(c, 0.6),
         pink = 0xe8a0a0;
-    const body = part(
+    const body = voxelPart(
         [
             [0, 0, 0, 8, 4, 4, c],
             [1, 0, 0, 6, 1, 4, shade(c, 0.75)],
@@ -529,8 +436,8 @@ function rat(c: number): Character {
         [0, 2, 0]
     );
     // A long thin tail that swishes.
-    const tail = part([[0, 0, 0, 3, 1, 1, pink], [3, 0, 0, 3, 1, 1, shade(pink, 0.85)]], [-6, 0, -0.5], [-5, 3, 0]);
-    const legs = [-1.5, 1.5].flatMap((z) => [-2.5, 2.5].map((x) => part([[0, 0, 0, 1, 2, 1, dk], [0, 0, 0, 2, 1, 1, dk]], [-0.5, -2, -0.5], [x, 2, z])));
+    const tail = voxelPart([[0, 0, 0, 3, 1, 1, pink], [3, 0, 0, 3, 1, 1, shade(pink, 0.85)]], [-6, 0, -0.5], [-5, 3, 0]);
+    const legs = [-1.5, 1.5].flatMap((z) => [-2.5, 2.5].map((x) => voxelPart([[0, 0, 0, 1, 2, 1, dk], [0, 0, 0, 2, 1, 1, dk]], [-0.5, -2, -0.5], [x, 2, z])));
     const group = new THREE.Group();
     group.add(body, tail, ...legs);
     return {
@@ -563,10 +470,10 @@ function beetle(c: number, spots = false): Character {
         // A split shell with black spots.
         boxes.push([0, 1, 2, 8, 2, 1, BLACK], [1, 3, 1, 2, 1, 1, BLACK], [5, 3, 4, 2, 1, 1, BLACK], [2, 2, 4, 1, 1, 1, BLACK], [6, 2, 1, 1, 1, 1, BLACK]);
     }
-    const body = part(boxes, [-5, 0, -3], [0, 3, 0], {roughness: 0.45});
+    const body = voxelPart(boxes, [-5, 0, -3], [0, 3, 0], {roughness: 0.45});
     const legs = [-3, 0, 3].flatMap((x, i) =>
         [-1, 1].map((side) => {
-            const l = part(
+            const l = voxelPart(
                 side > 0
                     ? [[0, 2, 0, 1, 1, 2, leg], [0, 0, 2, 1, 2, 1, leg]]
                     : [[0, 2, -2, 1, 1, 2, leg], [0, 0, -3, 1, 2, 1, leg]],
@@ -593,7 +500,7 @@ const ladybird = (c: number) => beetle(c, true);
 
 function snail(c: number): Character {
     const flesh = 0xd8c8a0;
-    const foot = part(
+    const foot = voxelPart(
         [
             [0, 0, 0, 9, 2, 4, flesh],
             [8, 2, 0, 2, 2, 4, flesh],
@@ -606,7 +513,7 @@ function snail(c: number): Character {
         [0, 0, 0]
     );
     // The shell: stacked rings that taper up.
-    const shell = part(
+    const shell = voxelPart(
         [
             [0, 0, 0, 6, 6, 4, c],
             [1, 6, 0, 4, 1, 4, c],
@@ -632,7 +539,7 @@ function snail(c: number): Character {
 
 function ant(c: number): Character {
     const dk = shade(c, 0.55);
-    const body = part(
+    const body = voxelPart(
         [
             [0, 0, 0, 4, 4, 3, c],
             [4, 1, 0, 2, 2, 3, dk],
@@ -648,7 +555,7 @@ function ant(c: number): Character {
     );
     const legs = [-1.5, 3, 7].flatMap((x, i) =>
         [-1, 1].map((side) => {
-            const l = part(
+            const l = voxelPart(
                 side > 0 ? [[0, 2, 0, 1, 1, 3, dk], [0, 0, 2, 1, 2, 1, dk]] : [[0, 2, -3, 1, 1, 3, dk], [0, 0, -3, 1, 2, 1, dk]],
                 [-0.5, -3, 0],
                 [x - 5, 3, side * 1.5]
@@ -673,9 +580,9 @@ function caterpillar(c: number): Character {
     const dk = shade(c, 0.6);
     const SEGS = 5;
     const segs = Array.from({length: SEGS}, (_, i) =>
-        part([[0, 0, 0, 2, 3, 3, i % 2 ? dk : c], [0, 0, 0, 2, 1, 3, shade(c, 0.8)]], [-1, 0, -1.5], [2 - i * 2, 0, 0], {roughness: 0.4})
+        voxelPart([[0, 0, 0, 2, 3, 3, i % 2 ? dk : c], [0, 0, 0, 2, 1, 3, shade(c, 0.8)]], [-1, 0, -1.5], [2 - i * 2, 0, 0], {roughness: 0.4})
     );
-    const head = part(
+    const head = voxelPart(
         [
             [0, 0, 0, 3, 4, 4, shade(c, 1.25)],
             [2, 2, 0, 1, 1, 1, EYE, 3],
@@ -716,8 +623,8 @@ function hedgehog(c: number): Character {
     // Spines: little spikes poking up and back over the whole back.
     for (let x = 0; x < 8; x += 2) for (let z = 0; z < 6; z += 2) boxes.push([x, 5 + ((x + z) % 4 === 0 ? 1 : 0), z, 1, 1, 1, shade(c, 1.4)]);
     boxes.push([-1, 2, 1, 1, 2, 4, dk]);
-    const body = part(boxes, [-5, 0, -3], [0, 1, 0], {roughness: 0.9});
-    const feet = [-1, 1].flatMap((z) => [-2, 3].map((x) => part([[0, 0, 0, 2, 1, 1, dk]], [-0.5, -1, -0.5], [x, 1, z * 2])));
+    const body = voxelPart(boxes, [-5, 0, -3], [0, 1, 0], {roughness: 0.9});
+    const feet = [-1, 1].flatMap((z) => [-2, 3].map((x) => voxelPart([[0, 0, 0, 2, 1, 1, dk]], [-0.5, -1, -0.5], [x, 1, z * 2])));
     const group = new THREE.Group();
     group.add(body, ...feet);
     return {
@@ -735,7 +642,7 @@ function mole(c: number): Character {
     const dk = shade(c, 0.55),
         claw = 0xf0d8c8,
         snout = 0xe8a8a8;
-    const body = part(
+    const body = voxelPart(
         [
             [0, 1, 0, 8, 4, 6, c],
             [1, 5, 1, 6, 1, 4, shade(c, 1.25)],
@@ -749,8 +656,8 @@ function mole(c: number): Character {
         [0, 1, 0],
         {roughness: 0.95}
     );
-    const claws = [-1, 1].map((side) => part([[0, -3, 0, 1, 3, 1, dk], [0, -3, 0, 2, 1, 1, claw]], [-0.5, 0, -0.5], [2.5, 3.5, side * 3.5]));
-    const feet = [-1, 1].map((side) => part([[0, -1, 0, 2, 1, 1, dk]], [-1, 0, -0.5], [-3, 1, side * 2.5]));
+    const claws = [-1, 1].map((side) => voxelPart([[0, -3, 0, 1, 3, 1, dk], [0, -3, 0, 2, 1, 1, claw]], [-0.5, 0, -0.5], [2.5, 3.5, side * 3.5]));
+    const feet = [-1, 1].map((side) => voxelPart([[0, -1, 0, 2, 1, 1, dk]], [-1, 0, -0.5], [-3, 1, side * 2.5]));
     const group = new THREE.Group();
     group.add(body, ...claws, ...feet);
     return {
@@ -770,7 +677,7 @@ function mole(c: number): Character {
 
 function spider(c: number): Character {
     const dk = shade(c, 0.35);
-    const body = part(
+    const body = voxelPart(
         [
             [0, 0, 0, 5, 4, 5, c],
             [1, 4, 2, 3, 1, 1, shade(c, 1.3)],
@@ -784,7 +691,7 @@ function spider(c: number): Character {
     );
     const legs = [-2.5, -1, 0.5, 2].flatMap((x, i) =>
         [-1, 1].map((side) => {
-            const l = part(
+            const l = voxelPart(
                 side > 0 ? [[0, 0, 0, 1, 1, 3, dk], [0, -4, 2, 1, 4, 1, dk]] : [[0, 0, -3, 1, 1, 3, dk], [0, -4, -3, 1, 4, 1, dk]],
                 [-0.5, 0, 0],
                 [x, 2, side * 2.5]
@@ -812,12 +719,12 @@ function spider(c: number): Character {
 
 /** Wings pair for fliers: `build(side)` returns the boxes for the wing on that side. */
 function wingPair(build: (side: number) => Box[], at: (side: number) => number[]) {
-    return [-1, 1].map((side) => part(build(side), [0, 0, 0], at(side)));
+    return [-1, 1].map((side) => voxelPart(build(side), [0, 0, 0], at(side)));
 }
 
 function bee(c: number): Character {
     const dk = BLACK;
-    const body = part(
+    const body = voxelPart(
         [
             [0, 0, 0, 7, 4, 4, c],
             [1, 0, 0, 1, 4, 4, dk],
@@ -863,7 +770,7 @@ function bee(c: number): Character {
 
 function bat(c: number): Character {
     const dk = shade(c, 0.4);
-    const body = part(
+    const body = voxelPart(
         [
             [0, 0, 0, 4, 4, 4, c],
             [1, 4, 0, 1, 2, 1, shade(c, 0.75)],
@@ -879,7 +786,7 @@ function bat(c: number): Character {
     );
     const wings = [-1, 1].map((side) => {
         const z = (w: number) => (side > 0 ? 0 : -w);
-        return part(
+        return voxelPart(
             [
                 [-1, 0, z(2), 4, 1, 2, dk],
                 [-1, 0, side > 0 ? 2 : -4, 3, 1, 2, dk],
@@ -909,7 +816,7 @@ function moth(c: number): Character {
     const dk = shade(c, 0.5),
         wing = shade(c, 0.75),
         spot = shade(c, 1.5);
-    const body = part(
+    const body = voxelPart(
         [
             [0, 0, 0, 5, 3, 3, c],
             [4, 0, 0, 1, 3, 3, shade(c, 1.35)],
@@ -925,7 +832,7 @@ function moth(c: number): Character {
     );
     const wings = [-1, 1].map((side) => {
         const z = (w: number, at: number) => (side > 0 ? at : -at - w);
-        return part(
+        return voxelPart(
             [
                 [-2, 0, z(3, 0), 6, 1, 3, wing],
                 [-1, 0, z(2, 3), 5, 1, 2, wing],
@@ -954,7 +861,7 @@ function moth(c: number): Character {
 
 function dragonfly(c: number): Character {
     const dk = shade(c, 0.5);
-    const body = part(
+    const body = voxelPart(
         [
             [0, 0, 0, 12, 2, 2, c],
             [0, 0, 0, 12, 1, 2, dk],
@@ -975,7 +882,7 @@ function dragonfly(c: number): Character {
     });
     const wings = [-1, 1].flatMap((side) =>
         [3, -1].map((x) => {
-            const w = part([[0, 0, side > 0 ? 0 : -5, 3, 1, 5, 0xdff4ff]], [0, 0, 0], [x - 2, 8, side * 1]);
+            const w = voxelPart([[0, 0, side > 0 ? 0 : -5, 3, 1, 5, 0xdff4ff]], [0, 0, 0], [x - 2, 8, side * 1]);
             (w.children[0] as THREE.Mesh).material = glass;
             return w;
         })
@@ -1000,7 +907,7 @@ function dragonfly(c: number): Character {
 export function duckModel(c: number = COLORS.straw): Character {
     const dk = shade(c, 0.75),
         orange = 0xff8a2a;
-    const body = part(
+    const body = voxelPart(
         [
             [0, 0, 0, 10, 7, 8, c],
             [1, 0, 0, 8, 1, 8, dk],
@@ -1010,7 +917,7 @@ export function duckModel(c: number = COLORS.straw): Character {
         [-5, 0, -4],
         [0, 3, 0]
     );
-    const head = part(
+    const head = voxelPart(
         [
             [0, 0, 0, 5, 5, 5, c],
             [4, 1, 0, 4, 1, 5, orange],
@@ -1023,9 +930,9 @@ export function duckModel(c: number = COLORS.straw): Character {
         [4.5, 5, 0]
     );
     const wings = [-1, 1].map((side) =>
-        part([[0, 0, 0, 8, 1, 6, dk], [0, 0, 0, 3, 1, 6, shade(dk, 0.8)]], [-4, 0, side > 0 ? 0 : -6], [0, 6, side * 3.5])
+        voxelPart([[0, 0, 0, 8, 1, 6, dk], [0, 0, 0, 3, 1, 6, shade(dk, 0.8)]], [-4, 0, side > 0 ? 0 : -6], [0, 6, side * 3.5])
     );
-    const feet = [-2, 2].map((z) => part([[0, 0, 0, 4, 1, 2, orange], [1, 1, 0, 1, 2, 1, orange]], [-1, -3, -1], [1, 3, z]));
+    const feet = [-2, 2].map((z) => voxelPart([[0, 0, 0, 4, 1, 2, orange], [1, 1, 0, 1, 2, 1, orange]], [-1, -3, -1], [1, 3, z]));
     body.add(head);
     const group = new THREE.Group();
     group.add(body, ...wings, ...feet);

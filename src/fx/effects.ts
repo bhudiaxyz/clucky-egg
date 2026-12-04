@@ -26,8 +26,9 @@
  * See also: render/view.ts (owner), main.ts (event → burst); CONTRIBUTING.md "9. Rendering".
  */
 import * as THREE from "three";
-import type { MoteKind } from "../core/palette";
+import type { MoteKind } from "../render/palette";
 import { H, W } from "../world/levels";
+import { toVoxel } from "../render/voxel";
 
 /** Per mote kind: speed range (world units/s, + is up), sideways wobble, brightness. */
 const MOTE: Record<MoteKind, { vy: [number, number]; vx: number; wobble: number; k: number }> = {
@@ -224,7 +225,6 @@ export class Effects {
 
     private updateHalos(dt: number) {
         this.halos = this.halos.filter((h) => (h.age += dt) < HALO_LIFE);
-        const snap = (v: number) => Math.round(v * 8) / 8;
         let n = 0;
         for (const h of this.halos) {
             // Outer ring of 16, then an inner ring of 8 a beat later.
@@ -239,7 +239,7 @@ export class Effects {
                 for (let i = 0; i < count; i++) {
                     const a = (i / count) * Math.PI * 2 + delay * 3;
                     this.m4.compose(
-                        V.set(snap(h.x + Math.cos(a) * r), snap(h.y + Math.sin(a) * r), 0.7),
+                        V.set(toVoxel(h.x + Math.cos(a) * r), toVoxel(h.y + Math.sin(a) * r), 0.7),
                         this.q,
                         S.setScalar(size)
                     );
