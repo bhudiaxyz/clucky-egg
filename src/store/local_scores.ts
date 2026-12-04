@@ -1,5 +1,5 @@
 /**
- * Save — localStorage progress: best score and the deepest level reached.
+ * Local scores — the localStorage save (ce-save): this device's High scores and progress: best score and the deepest level reached.
  *
  * Purpose
  *   Lets the main menu offer Continue (from the deepest level reached, with fresh lives and
@@ -12,15 +12,15 @@
  *   - markHelpSeen(): the first-run How to play is shown once.
  *   - setName(name): remembers the name last signed on a high-score table.
  *   - localQualifies(score) / addLocalScore(name, score, level): this device's High scores
- *     table (top LOCAL_MAX runs; the online Hall of Fame is db/scores.ts).
+ *     table (top LOCAL_MAX runs; the online Hall of Fame is store/remote_scores.ts).
  *
  * Highlights
  *   - Every read and write is try / caught (private mode, quota): progress is nice to have,
  *     never a reason to crash.
  *
- * See also: main.ts (menu, game over); CONTRIBUTING.md "10. UI, menus and progress".
+ * See also: main.ts (menu, game over), ui/scores.ts (High scores), store/remote_scores.ts; CONTRIBUTING.md "10. UI, menus and progress".
  */
-import type {ScoreRow} from "../db/scores";
+import type {ScoreRow} from "./remote_scores";
 
 const KEY = "ce-save";
 

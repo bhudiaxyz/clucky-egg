@@ -50,8 +50,8 @@ import {
     type Lift,
 } from "../src/core/physics";
 import { classifyGpu, Governor, type Tier } from "../src/render/tier";
-import { scoreboard } from "../src/db/scores";
-import { addLocalScore, LOCAL_MAX, localQualifies, save } from "../src/core/save";
+import { scoreboard } from "../src/store/remote_scores";
+import { addLocalScore, LOCAL_MAX, localQualifies, save } from "../src/store/local_scores";
 
 const idle: Input = { left: false, right: false, up: false, down: false, jump: false };
 const keys = (o: Partial<Input>): Input => ({ ...idle, ...o });

@@ -2,8 +2,8 @@
  * Scores — the High scores and Hall of Fame sheets, and the name prompt at game over.
  *
  * Purpose
- *   Two top-ten tables: High scores on this device (core/save.ts) and the online Hall of Fame
- *   (db/scores.ts, schema clucky_egg). A game over that makes either asks for a name once and
+ *   Two top-ten tables: High scores on this device (store/local_scores.ts) and the online Hall of Fame
+ *   (store/remote_scores.ts, schema clucky_egg). A game over that makes either asks for a name once and
  *   signs each table it qualifies for.
  *
  * Operations
@@ -16,12 +16,12 @@
  * Usage
  *   main.ts: the main menu's High scores / Hall of fame entries, and offerScore on "over".
  *
- * See also: core/save.ts (addLocalScore), db/scores.ts, ui/menu.ts (showSheet);
+ * See also: store/local_scores.ts (addLocalScore), store/remote_scores.ts, ui/menu.ts (showSheet);
  * CONTRIBUTING.md "10. UI".
  */
 import type {Game} from "../core/game";
-import {addLocalScore, bestFor, localQualifies, save, setName} from "../core/save";
-import {NAME_MAX, scoreboard, type ScoreRow} from "../db/scores";
+import {addLocalScore, bestFor, localQualifies, save, setName} from "../store/local_scores";
+import {NAME_MAX, scoreboard, type ScoreRow} from "../store/remote_scores";
 import {closeSheet, esc, sheetOpen, showSheet} from "./menu";
 
 const board = scoreboard("clucky_egg");

@@ -39,8 +39,9 @@
  */
 import "./styles.css";
 import {CLEAR_TIME, Game, type GameEvent, type Mode} from "./core/game";
+import {BODY_H, BODY_W} from "./core/physics";
 import {applyUiColors, COLORS} from "./render/palette";
-import {bestFor, markHelpSeen, record, save, toggleAssist} from "./core/save";
+import {bestFor, markHelpSeen, record, save, toggleAssist} from "./store/local_scores";
 import {isMuted, resumeAudio, setMusicIntensity, sfx, suspendAudio, toggleMute, unlock} from "./fx/audio";
 import {clearInput, HELP, isTouch, pollPads, readInput, setPadHandler, setupInput} from "./player/input";
 import {detectTier, Governor, TIER_SETTINGS, type TierSettings} from "./render/tier";
@@ -271,8 +272,9 @@ function onEvent(e: GameEvent) {
     const g = game!;
     sfx[e]?.();
     const h = g.harry;
-    const hx = h.x + 3,
-        hy = h.y + 7;
+    // Bursts start from Harry's middle; dust from his feet.
+    const hx = h.x + BODY_W / 2,
+        hy = h.y + BODY_H / 2;
     if (e === "egg") {
         const col = COLORS.eggCycle[g.left % COLORS.eggCycle.length];
         view.burst(hx, hy, col, 26);
@@ -287,7 +289,7 @@ function onEvent(e: GameEvent) {
         view.burst(hx, hy, COLORS.feather, 30, 4);
         navigator.vibrate?.(120);
     }
-    if (e === "land" || e === "jump") view.burst(hx, h.y + 14, COLORS.dust, e === "land" ? 8 : 5, 1.4, 1);
+    if (e === "land" || e === "jump") view.burst(hx, h.y + BODY_H, COLORS.dust, e === "land" ? 8 : 5, 1.4, 1);
     if (e === "extra") message("Extra life!");
     if (e === "clear") {
         record(g.score, g.n + 1, g.assist);
