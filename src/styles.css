@@ -9,7 +9,7 @@
  *
  * Theme: an early-80s farmyard at dawn. Night-navy sky, eggshell ink, yolk accent, grass-green
  * bonus bar, barn-red danger, and the four-stripe band (--stripe) of the era's home micros as
- * the recurring motif. Type is Bungee (painted barn-sign capitals) over Nunito. Every surface
+ * the recurring motif. Type is Lilita One (bold, condensed sign-painter capitals) over Baloo 2. Every surface
  * (menu buttons, dialogs, intro card, HUD bars) is the same solid chrome: a cream edge and a
  * hard drop shadow, so the splash, menus and game read as one theme.
  *
@@ -24,7 +24,7 @@
     --air: #78d64b;
     --danger: #ef4b36;
     --sky: #4fb4e8;
-    --display: Bungee, "Arial Black", system-ui, sans-serif;
+    --display: "Lilita One", "Arial Black", system-ui, sans-serif;
     --chrome: color-mix(in srgb, var(--bg) 82%, #2a4a74);
     --edge: color-mix(in srgb, var(--ink) 75%, transparent);
     --drop: #04080f;
@@ -48,7 +48,7 @@ body {
     overflow: hidden;
     background: var(--bg);
     color: var(--ink);
-    font: 15px/1.45 Nunito,
+    font: 15px/1.45 "Baloo 2",
     system-ui,
     sans-serif;
     -webkit-user-select: none;
@@ -361,10 +361,8 @@ kbd {
 
 /* ---- Splash and main menu -------------------------------------------------------------------- */
 /* Splash (#boot): a farm before dawn. The sky: twinkling square stars, a crescent moon, slow
- * blocky clouds and the odd shooting star. The land (one inline SVG, index.html): far hills
- * with a red barn (its loft lit), a silo and hay bales, a windmill turning, near hills and a
- * fence, with two voxel hens (public/icons/hen.svg) strutting along it, and the four-stripe band
- * at the foot. In front: the emblem, a voxel egg in its nest (public/icons/emblem.svg, the
+ * blocky clouds and the odd shooting star, and the four-stripe band at the foot. No land: once
+ * the menu is up, the live attract farm (clips of each hand-built level) shows through. In front: the emblem, a voxel egg in its nest (public/icons/emblem.svg, the
  * same art as the app icon), rocking as if about to hatch while feathers drift down; the title
  * in barn-sign capitals, a ribbon, a four-stripe rule; the tagline; then the EGGS gauge, which fills with the real boot steps (main.ts) while
  * the tip line names each one. Once ready (#boot.ready) the gauge gives way to the main menu,
@@ -498,99 +496,8 @@ body.playing #boot {
     animation: ls-twinkle 2.6s steps(3) infinite alternate;
 }
 
-.ls-hills {
-    position: absolute;
-    inset: auto 0 0 0;
-    height: 40%;
-}
-
-.ls-farm {
-    position: absolute;
-    inset: 0 0 16px 0;
-    width: 100%;
-    height: calc(100% - 16px);
-    /* Slice scaling crops the top on wide screens; let the mill and barn draw past the box. */
-    overflow: visible;
-}
-
-.ls-farm .far {
-    fill: #1f4d2a;
-}
-
-.ls-farm .near {
-    fill: #2d6a36;
-}
-
-.ls-farm .wall {
-    fill: #9a3426;
-}
-
-.ls-farm .roof {
-    fill: #4a1a12;
-}
-
-.ls-farm .silo {
-    fill: #6a7a8a;
-}
-
-.ls-farm .loft {
-    fill: var(--accent);
-    animation: ls-flicker 5s steps(2) infinite;
-}
-
-.ls-farm .door {
-    fill: #6a2018;
-    stroke: var(--ink);
-    stroke-width: 2.5;
-    stroke-opacity: 0.8;
-}
-
-.ls-farm .bales rect {
-    fill: #b8862e;
-}
-
-.ls-farm .mill {
-    fill: #c9bfa6;
-}
-
-.ls-farm .blades {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: ls-spin 9s linear infinite;
-}
-
-.ls-farm .fence {
-    fill: none;
-    stroke: #c9a46a;
-    stroke-width: 4;
-    stroke-opacity: 0.55;
-}
-
-/* Two voxel hens strutting along the fence: a slow walk there and back, a quick waddle. */
-.ls-hen {
-    position: absolute;
-    bottom: 22px;
-    left: 8%;
-    height: auto;
-    filter: drop-shadow(0 3px 0 #0006);
-    animation:
-        ls-strut 34s linear infinite,
-        ls-waddle 0.5s ease-in-out infinite alternate;
-}
-
-.ls-hen + .ls-hen {
-    left: 60%;
-    bottom: 30px;
-    animation-duration: 27s, 0.42s;
-    animation-delay: -14s, 0s;
-}
-
-/* The era's four-stripe band runs along the foot of the hills. */
-.ls-hills::after {
-    z-index: 1;
-}
-
-.ls-hills::after {
+/* The era's four-stripe band runs along the foot of the sky. */
+.ls-bg::after {
     content: "";
     position: absolute;
     inset: auto 0 0 0;
@@ -807,47 +714,6 @@ body.playing #boot {
     }
 }
 
-@keyframes ls-spin {
-    to {
-        rotate: 360deg;
-    }
-}
-
-@keyframes ls-flicker {
-    50% {
-        opacity: 0.75;
-    }
-}
-
-@keyframes ls-strut {
-    0%,
-    100% {
-        translate: 0 0;
-        scale: 1 1;
-    }
-    49.9% {
-        translate: 30vw 0;
-        scale: 1 1;
-    }
-    50% {
-        translate: 30vw 0;
-        scale: -1 1;
-    }
-    99.9% {
-        translate: 0 0;
-        scale: -1 1;
-    }
-}
-
-@keyframes ls-waddle {
-    from {
-        rotate: -4deg;
-    }
-    to {
-        rotate: 4deg;
-    }
-}
-
 @keyframes ls-pulse {
     50% {
         opacity: 0.45;
@@ -886,7 +752,7 @@ body.playing #boot {
 }
 
 .menu-btn small {
-    font: 700 11px Nunito, system-ui, sans-serif;
+    font: 700 11px "Baloo 2", system-ui, sans-serif;
     color: var(--dim);
 }
 
@@ -1334,8 +1200,6 @@ dl.bindings dd {
     .ls-feather,
     .ls-cloud,
     .ls-shoot,
-    .ls-hen,
-    .ls-farm *,
     .ls-tip,
     #hud.low-air #h-air {
         animation: none;
