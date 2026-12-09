@@ -6,10 +6,11 @@
  *   score) and show the best score.
  *
  * Operations
- *   - save: the loaded state { best, reached, seenHelp }, merged over defaults so new fields
+ *   - save: the loaded state (progress, High scores, Options), merged over defaults so new fields
  *     never break an old save.
  *   - record(score, n): raises best and reached; writes only when something changed.
  *   - markHelpSeen(): the first-run How to play is shown once.
+ *   - toggleAssist() / setOption(key, value): Options (assist, Graphics quality, left-handed touch).
  *   - setName(name): remembers the name last signed on a high-score table.
  *   - localQualifies(score) / addLocalScore(name, score, level): this device's High scores
  *     table (top LOCAL_MAX runs; the online Hall of Fame is store/remote_scores.ts).
@@ -36,7 +37,15 @@ export interface Save {
     name: string;
     /** This device's High scores, best first: the same rows as the online Hall of Fame's. */
     scores: ScoreRow[];
+    /** Options: Graphics quality (read once at boot, so a change applies on reload). */
+    quality: Quality;
+    /** Options: left-handed touch controls (stick on the right, JUMP on the left). */
+    lefty: boolean;
 }
+
+/** Options' Graphics choice: auto (render/tier.ts detects it) or a forced level. */
+export type Quality = "auto" | "high" | "mid" | "low";
+export const QUALITIES: Quality[] = ["auto", "high", "mid", "low"];
 
 /** How many runs the local High scores table keeps. */
 export const LOCAL_MAX = 10;
@@ -44,7 +53,7 @@ export const LOCAL_MAX = 10;
 export const save: Save = load();
 
 function load(): Save {
-    const base: Save = {best: 0, reached: 0, seenHelp: false, assist: false, bestAssist: 0, name: "", scores: []};
+    const base: Save = {best: 0, reached: 0, seenHelp: false, assist: false, bestAssist: 0, name: "", scores: [], quality: "auto", lefty: false};
     try {
         return {...base, ...JSON.parse(localStorage.getItem(KEY) || "{}")};
     } catch {
@@ -73,6 +82,12 @@ export function record(score: number, n: number, assist = false) {
 
 export function toggleAssist() {
     save.assist = !save.assist;
+    write();
+}
+
+/** Sets one of the Options fields and writes the save. */
+export function setOption<K extends "quality" | "lefty">(key: K, value: Save[K]) {
+    save[key] = value;
     write();
 }
 

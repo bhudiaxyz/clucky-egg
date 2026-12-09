@@ -7,15 +7,17 @@
  *
  * Operations
  *   - startup(): the boot sequence behind the splash, one STEPS stage at a time: detect the tier
- *     (or explain a missing WebGL2), build the View, build the attract farm, pre-compile the
- *     shaders (view.warmup), wait for fonts (capped at 1.5 s), then show the main menu. step()
- *     fills the splash's gauge, names the stage, and yields two frames so it paints even on
- *     slow devices, where each stage can take a noticeable moment.
+ *     (Options' Graphics choice, or the GPU probe; or explain a missing WebGL2), build the View,
+ *     build the attract farm, pre-compile every shader (view.warmup), then wait for the fonts
+ *     (loading since the start, capped at FONT_WAIT_MS) and show the main menu. step() fills the
+ *     splash's gauge, names the stage, and yields two frames (macrotasks in a hidden tab) so it
+ *     paints even on slow devices, where each stage can take a noticeable moment.
  *   - showMenu() / startRun(n, mode): switch between the splash menu and a run. Continue starts at
  *     the deepest level reached; Level select lists every one reached so far; Random farm
  *     plays endless seeded generated farms (a fresh seed each time).
  *   - The main menu's High scores and Hall of fame, and the name prompt at game over, are
- *     ui/scores.ts.
+ *     ui/scores.ts; Options (main menu and pause: Sound, Assist, Graphics, left-handed touch) is
+ *     ui/options.ts.
  *   - onEvent(e): Game events → sfx, sparks, HUD messages, progress saves, game over.
  *   - frame(): rAF loop — update the run (unless paused) or the attract game, drive the HUD
  *     and music intensity (from the bonus clock), and view.sync().
@@ -34,17 +36,17 @@
  *   - A hidden tab or lost focus pauses a run, and releases held keys.
  *   - window.__game exposes the live Game read-only for browser smoke tests.
  *
- * See also: core/game.ts, render/view.ts, ui/menu.ts, ui/scores.ts, ui/hud.ts, player/input.ts, fx/audio.ts;
+ * See also: core/game.ts, render/view.ts, ui/menu.ts, ui/scores.ts, ui/options.ts, ui/hud.ts, player/input.ts, fx/audio.ts;
  * CONTRIBUTING.md "3. Architecture" and "10. UI, menus and progress".
  */
 import "./styles.css";
 import {CLEAR_TIME, Game, type GameEvent, type Mode} from "./core/game";
 import {BODY_H, BODY_W} from "./core/physics";
 import {applyUiColors, COLORS} from "./render/palette";
-import {bestFor, markHelpSeen, record, save, toggleAssist} from "./store/local_scores";
+import {bestFor, markHelpSeen, record, save} from "./store/local_scores";
 import {isMuted, resumeAudio, setMusicIntensity, sfx, suspendAudio, toggleMute, unlock} from "./fx/audio";
 import {clearInput, HELP, isTouch, pollPads, readInput, setPadHandler, setupInput} from "./player/input";
-import {detectTier, Governor, TIER_SETTINGS, type TierSettings} from "./render/tier";
+import {detectTier, Governor, type Tier, TIER_SETTINGS, type TierSettings} from "./render/tier";
 import {animatePreviews} from "./render/preview";
 import {View} from "./render/view";
 import {drawHud, message} from "./ui/hud";
@@ -64,9 +66,12 @@ import {
     wireHowTo,
 } from "./ui/menu";
 import {hallOfFame, highScores, offerScore} from "./ui/scores";
+import {applyLefty, options} from "./ui/options";
 
 const IDLE = {left: false, right: false, up: false, down: false, jump: false};
 const ATTRACT_SECONDS = 6;
+/** Boot waits at most this long for the web fonts. */
+const FONT_WAIT_MS = 1500;
 /** Seconds before a cleared farm gives way that the barn doors start to close (their transition is 0.4 s). */
 const DOORS_LEAD = 0.5;
 /** Idle: ms the loop keeps drawing once nothing moves, before it stops. */
@@ -86,6 +91,8 @@ const ARROWS: Record<string, [number, number]> = {
 
 let view: View;
 let settings: TierSettings;
+/** The tier this boot runs (Options shows it beside Auto). */
+let tier: Tier = "low";
 let governor: Governor;
 /** Frame-rate cap bookkeeping: time owed since the last rendered frame. */
 let owed = 0;
@@ -115,11 +122,15 @@ const STEPS = [
     "Painting the barn",
 ];
 
+/** A frame, or a macrotask in a hidden tab (rAF never fires there, and boot must still finish). */
+const nextFrame = () => new Promise<void>((r) => (document.hidden ? setTimeout(r) : requestAnimationFrame(() => r())));
+
 /** Show boot stage i, then yield two frames so the gauge and tip actually paint (slow devices). */
 async function step(i: number) {
     $(".ls-gauge span").style.width = `${(i / STEPS.length) * 100}%`;
     $(".ls-tip").textContent = i < STEPS.length ? `${STEPS[i]}…` : "Ready";
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    await nextFrame();
+    await nextFrame();
 }
 
 function bootError(sub: string, tip: string) {
@@ -129,13 +140,16 @@ function bootError(sub: string, tip: string) {
 }
 
 async function startup() {
+    // Fonts load alongside the boot steps, and are waited for (at most FONT_WAIT_MS) only at the end.
+    const fonts = Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, FONT_WAIT_MS))]);
     await step(0);
-    const tier = detectTier();
-    if (tier === "none")
+    const detected = detectTier(save.quality);
+    if (detected === "none")
         return bootError(
             "This game needs WebGL2, which this browser doesn't provide.",
             "Try a current Chrome, Edge, Firefox or Safari."
         );
+    tier = detected;
     document.documentElement.dataset.tier = tier;
     await step(1);
     settings = TIER_SETTINGS[tier];
@@ -149,9 +163,9 @@ async function startup() {
     attract = new Game(0, {demo: true});
     view.sync(attract, 0);
     await step(3);
-    await view.warmup();
+    await view.warmup(nextFrame);
     await step(4);
-    await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1500))]);
+    await fonts;
     await step(STEPS.length);
     showMenu();
     wake();
@@ -209,12 +223,7 @@ function showMenu() {
         {label: "High scores", action: () => highScores()},
         {label: "Hall of fame", action: () => hallOfFame()},
         {label: "How to play", action: () => howTo()},
-        {
-            label: save.assist ? "Assist: on" : "Assist: off",
-            hint: "easier",
-            action: () => (toggleAssist(), showMenu()),
-        },
-        {label: isMuted() ? "Sound: off" : "Sound: on", action: () => (toggleMute(), showMenu())},
+        {label: "Options", hint: save.assist ? "assist on" : undefined, action: () => options(showMenu, tier)},
     ]);
 }
 
@@ -325,6 +334,7 @@ function showPause(kind: "pause" | "over") {
                 {label: "Restart level", kbd: "R", action: restart},
             ]),
         {label: isMuted() ? "Sound: off" : "Sound: on", kbd: "M", action: () => (toggleMute(), showPause(kind))},
+        {label: "Options", action: () => options(() => showPause(kind), tier, g.assist)},
         {label: "Main menu", kbd: "Q", action: showMenu},
     ]);
     $("#pause .bindings").innerHTML = bindings();
@@ -472,6 +482,7 @@ function wireEvents() {
 }
 
 applyUiColors();
+applyLefty();
 setupInput();
 wireEvents();
 startup().catch((err) => {

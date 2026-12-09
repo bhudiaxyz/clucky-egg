@@ -267,7 +267,8 @@ kbd {
 
 @media (pointer: coarse) {
     :root {
-        --btn: clamp(60px, 11vmax, 96px);
+        /* Stick zone (2 × btn), JUMP (1.15 × btn) and the portrait strip all scale from this. */
+        --btn: clamp(51px, 9.35vmax, 82px);
     }
 
     body.playing #touch {
@@ -306,6 +307,17 @@ kbd {
         width: calc(var(--btn) * 1.15);
     }
 
+    /* Options > Left-handed controls: the stick on the right, JUMP on the left. */
+    body.lefty #t-stick {
+        left: auto;
+        right: calc(14px + env(safe-area-inset-right));
+    }
+
+    body.lefty #touch [data-k="jump"] {
+        right: auto;
+        left: calc(14px + env(safe-area-inset-left));
+    }
+
     #t-pause {
         right: calc(14px + env(safe-area-inset-right));
         top: max(10px, env(safe-area-inset-top));
@@ -338,7 +350,7 @@ kbd {
 
 @media (pointer: coarse) and (orientation: landscape) {
     :root {
-        --btn: clamp(56px, 15vmin, 88px);
+        --btn: clamp(48px, 12.75vmin, 75px);
     }
 
     body.playing {
@@ -378,7 +390,8 @@ kbd {
     position: fixed;
     inset: 0;
     display: grid;
-    place-items: center;
+    /* safe: a splash taller than the screen scrolls from its top instead of losing it. */
+    place-items: safe center;
     background: var(--bg);
     transition: background 0.8s ease;
     overflow-y: auto;
@@ -828,6 +841,70 @@ body.playing #boot {
 
     .menu-btn {
         min-width: 260px;
+    }
+}
+
+/* Portrait phones: the menu as a compact two-column grid, and the splash art shrinks or goes as
+   the screen gets shorter, so every item fits without scrolling (down to 360 × 640). */
+@media (orientation: portrait) and (max-width: 599px) {
+    .ls-frame {
+        padding: 16px 12px;
+    }
+
+    #boot.ready .ls-menu {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        width: min(360px, 100%);
+        margin: 14px auto;
+    }
+
+    .menu-btn {
+        min-width: 0;
+        min-height: 42px;
+        padding: 8px 10px;
+        gap: 6px;
+        font-size: 12px;
+        white-space: nowrap;
+    }
+
+    .menu-btn small {
+        font-size: 10px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    /* An odd last item spans both columns rather than sitting alone. */
+    .menu-btn:last-child:nth-child(odd) {
+        grid-column: span 2;
+    }
+
+    .ls-controls {
+        font-size: 12px;
+    }
+}
+
+@media (orientation: portrait) and (max-width: 599px) and (max-height: 760px) {
+    .ls-emblem {
+        width: 70px;
+        height: 85px;
+        margin-bottom: 8px;
+    }
+
+    .ls-rule {
+        margin: 12px auto 8px;
+    }
+
+    .ls-sub {
+        margin: 4px 0 8px;
+    }
+}
+
+@media (orientation: portrait) and (max-width: 599px) and (max-height: 620px) {
+    .ls-ribbon,
+    .ls-rule,
+    .ls-sub {
+        display: none;
     }
 }
 

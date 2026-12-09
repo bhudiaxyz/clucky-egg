@@ -554,7 +554,20 @@ const tiers: [string, boolean, number, Tier][] = [
     ["Mali-G52", true, 8, "low"],
     ["Intel(R) UHD Graphics 620", false, 4, "low"],
     ["Google SwiftShader", false, 8, "low"],
+    // Devices up to about seven years old, as their browsers report them.
+    ["Adreno (TM) 730", true, 8, "mobile-high"], // Galaxy S22 / S22 Ultra (Snapdragon 8 Gen 1)
+    ["Samsung Xclipse 920", true, 8, "mobile-high"], // Galaxy S22 Ultra (Exynos 2200)
+    ["Adreno (TM) 640", true, 8, "mid"], // Galaxy S10 (2019)
+    ["Mali-G76", true, 8, "mid"], // Galaxy S10 Exynos (2019)
+    ["Mali-G72", true, 8, "low"], // Galaxy S9 Exynos (2018)
+    ["PowerVR Rogue GE8320", true, 8, "low"], // budget MediaTek phones
+    ["Apple GPU", false, 8, "high"], // Apple Silicon Mac in Safari
+    ["Apple GPU", false, 4, "mid"], // Intel Mac in Safari
+    ["ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11 vs_5_0 ps_5_0)", false, 8, "mid"], // 2020+ laptop
+    ["ANGLE (NVIDIA, NVIDIA GeForce GTX 1050 Direct3D11 vs_5_0 ps_5_0)", false, 8, "mid"], // 2017 gaming laptop
 ];
+// An iPad reports "Apple GPU" and a Mac user agent; detectTier's touch check makes it mobile.
+assert.equal(classifyGpu({ renderer: "Apple GPU", mobile: true, cores: 2 }), "mobile-high", "iPad (Safari under-reports cores)");
 for (const [renderer, mobile, cores, want] of tiers) assert.equal(classifyGpu({ renderer, mobile, cores }), want, renderer);
 {
     let steps = 0;

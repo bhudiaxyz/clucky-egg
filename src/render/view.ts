@@ -43,7 +43,7 @@ import {RoundedBoxGeometry} from "three/examples/jsm/geometries/RoundedBoxGeomet
 import {mergeGeometries} from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import {CAGE, DEAD_TIME, type Game} from "../core/game";
 import {BODY_H, BODY_W, ladderAt, LIFT_W, overlapsSolid} from "../core/physics";
-import {creatureInfo} from "../core/creatures";
+import {ALL_CREATURES, creatureInfo} from "../core/creatures";
 import {COLORS, hdr, type Theme, themeFor} from "./palette";
 import {rng} from "../core/random";
 import {CELL, H, type Level, TIER_ROWS, W} from "../world/levels";
@@ -63,6 +63,8 @@ const CAGE_FLOOR = H - TIER_ROWS[0];
 /** Harry's voxel model is drawn at 85% of his 1 × 2 cell box, from the feet. */
 const HARRY_SCALE = 0.85;
 const FOV = 30;
+/** Boot warm-up: ms of model building between yields to the browser. */
+const WARMUP_SLICE_MS = 12;
 /** World units of breathing room around the farm when framing it (both axes). */
 const FRAME_PAD = 1;
 /** Seconds Harry tumbles (hops, spins, shrinks) after a death before vanishing. */
@@ -85,6 +87,8 @@ const LIP_LIGHT = 0.3;
 /** Dusk at an empty clock: the sky's tint and the ambient light's share (it eases in as the bonus drains). */
 const DUSK = new THREE.Color(0.62, 0.42, 0.6);
 const DUSK_AMBIENT = 0.6;
+/** The back wall's colour at full dusk (DUSK at the backdrop's brightness). */
+const DUSK_BACK = DUSK.clone().multiplyScalar(BACKDROP_BRIGHTNESS);
 /** Seconds a take-off stretch takes to settle. */
 const TAKEOFF = 0.16;
 /** HDR strength of the eggs (bloom picks up anything above 1). */
@@ -130,7 +134,7 @@ export class View {
     private piles: THREE.Mesh[] = [];
     private liftViews: THREE.Group[] = [];
     private cage!: { group: THREE.Group; bars: THREE.Group; glow: THREE.MeshBasicMaterial };
-    private duckV: Character | null = null;
+    private duckV: Character;
     private duckBlob!: THREE.Mesh;
     private walkers: Alive[] = [];
     private flyers: Alive[] = [];
@@ -162,6 +166,8 @@ export class View {
     private blobTex = blobTexture();
     private harryBlob!: THREE.Mesh;
     private lastX: number | undefined;
+    /** Frames drawn, for the tier's shadowEvery. */
+    private frameN = 0;
     /** HUD cover in px, [top, bottom], from setInsets. */
     private insets: [number, number] = [0, 0];
 
@@ -175,6 +181,8 @@ export class View {
         this.renderer.shadowMap.enabled = ts.shadowMap > 0;
         // PCF everywhere (PCFSoftShadowMap is deprecated in this three.js); soft tiers blur it via radius.
         this.renderer.shadowMap.type = THREE.PCFShadowMap;
+        // Phones and mid laptops redraw the shadow map every other frame (sync); the farm barely moves.
+        this.renderer.shadowMap.autoUpdate = ts.shadowEvery <= 1;
         host.append(this.renderer.domElement);
         // Mobile browsers drop the GPU context under memory pressure or in the background. Calling
         // preventDefault lets it be restored (three.js re-uploads everything lazily); until then
@@ -206,7 +214,10 @@ export class View {
         this.scene.add(this.key, this.key.target, this.lamp, this.level, this.cast);
         this.harry = harryModel();
         this.harryBlob = this.makeBlob(0.85);
-        this.scene.add(this.harry.group, this.harryBlob);
+        // Harry and the duck are built once and kept across farms (only the farm is rebuilt).
+        this.duckV = duckModel();
+        for (const m of [this.harry, this.duckV]) m.group.traverse((o) => (o.castShadow = ts.shadowMap > 0));
+        this.scene.add(this.harry.group, this.harryBlob, this.duckV.group);
         this.prompt = ladderPrompt();
         this.scene.add(this.prompt.up, this.prompt.down);
         this.effects = new Effects(this.scene, ts.particles);
@@ -305,14 +316,42 @@ export class View {
     }
 
     /**
-     * Compile every shader in the scene, and render once through the composer, before play, so
-     * the first frames (and the first spark burst) don't stall on a compile. The spark layer is
-     * empty at boot, so it gets one invisible spark for the compile.
+     * Compile every shader the game can need, and render once through the composer, before play,
+     * so no farm change, creature or spark burst stalls on a compile. compileAsync skips hidden
+     * objects, so everything is shown for it; the spark layer gets one dark spark. One of every
+     * creature and a lift go in `keep`, which stays in the scene, hidden: three.js frees a program
+     * when its last material goes, so without them each farm change would compile again. `pace`
+     * yields to the browser between slices of model building (boot passes a frame wait).
      */
-    async warmup() {
+    async warmup(pace: () => Promise<void> = async () => {}) {
+        const keep = new THREE.Group();
+        let t0 = performance.now();
+        for (const c of ALL_CREATURES) {
+            const m = modelFor(c.id, c.preview);
+            m.group.traverse((o) => (o.castShadow = this.ts.shadowMap > 0));
+            keep.add(m.group);
+            // Building the models is CPU work: hand the frame back every WARMUP_SLICE_MS so boot keeps painting.
+            if (performance.now() - t0 > WARMUP_SLICE_MS) {
+                await pace();
+                t0 = performance.now();
+            }
+        }
+        const lift = this.liftView((o) => ((o.castShadow = o.receiveShadow = this.ts.shadowMap > 0), o));
+        keep.add(lift.grp, lift.lane);
+        keep.position.set(W / 2, H / 2, 0);
+        this.scene.add(keep);
         this.effects.burst(W / 2, H / 2, new THREE.Color(0, 0, 0), 1, 0);
-        await this.renderer.compileAsync(this.scene, this.camera);
-        this.composer.render();
+        const hidden: THREE.Object3D[] = [];
+        this.scene.traverse((o) => !o.visible && (hidden.push(o), (o.visible = true)));
+        // three's promise never settles once the context is lost (a phone backgrounding mid-boot).
+        await Promise.race([
+            this.renderer.compileAsync(this.scene, this.camera),
+            new Promise((r) => this.renderer.domElement.addEventListener("webglcontextlost", r, {once: true})),
+        ]);
+        this.renderer.shadowMap.needsUpdate = true;
+        if (!this.lost) this.composer.render();
+        for (const o of hidden) o.visible = false;
+        keep.visible = false;
         this.effects.clear();
     }
 
@@ -338,7 +377,7 @@ export class View {
             // About a second from carrying a rider into something solid: the underside flashes red.
             const near = overlapsSolid(g.level.tiles, l.x + 1, l.y - BODY_H - 22, LIFT_W - 2, 22);
             const m = this.liftGlows[i];
-            if (m) m.color.copy(hdr(near && Math.floor(t * 8) % 2 ? COLORS.lampDanger : COLORS.liftGlow, near ? 2.4 : 1.8));
+            if (m) m.color.setHex(near && Math.floor(t * 8) % 2 ? COLORS.lampDanger : COLORS.liftGlow).multiplyScalar(near ? 2.4 : 1.8);
         });
 
         this.eggs.forEach((m, i) => {
@@ -350,7 +389,7 @@ export class View {
             m.rotation.z = Math.sin(t * 1.7 + i) * SWAY * 1.2;
             m.position.y = (m.userData.y as number) + Math.sin(t * 3 + i) * 0.05;
             const cyc = COLORS.eggCycle;
-            (m.material as THREE.MeshBasicMaterial).color.copy(hdr(cyc[(Math.floor(t * 5) + i) % cyc.length], EGG_GLOW));
+            (m.material as THREE.MeshBasicMaterial).color.setHex(cyc[(Math.floor(t * 5) + i) % cyc.length]).multiplyScalar(EGG_GLOW);
         });
         this.piles.forEach((m, i) => {
             m.visible = g.seeds[i];
@@ -361,8 +400,8 @@ export class View {
         const free = g.duck?.state === "free";
         this.cage.bars.scale.y += ((free ? 0.02 : 1) - this.cage.bars.scale.y) * Math.min(1, dt * 6);
         this.cage.bars.position.y = (1 - this.cage.bars.scale.y) * 3.1;
-        this.cage.glow.color.copy(hdr(COLORS.cageGlow, free ? 0.4 : 1.2 + 0.4 * Math.sin(t * 4)));
-        if (this.duckV && g.duck) {
+        this.cage.glow.color.setHex(COLORS.cageGlow).multiplyScalar(free ? 0.4 : 1.2 + 0.4 * Math.sin(t * 4));
+        if (g.duck) {
             const d = g.duck;
             const caged = d.state !== "free";
             this.duckV.group.visible = true;
@@ -374,7 +413,7 @@ export class View {
             this.duckV.pose({dt, t, phase: 0, mode: caged ? "idle" : "walk", land: 0});
             this.placeBlob(this.duckBlob, g.level.tiles, wx(d.x), wy(d.y) - 0.75);
             this.duckBlob.visible = this.duckBlob.visible && !caged;
-        } else if (this.duckV) this.duckV.group.visible = false;
+        } else this.duckV.group.visible = false;
 
         // Turns ease through facing the camera instead of snapping (frozen while paused: dt = 0).
         const turn = 1 - Math.exp(-dt * 14);
@@ -415,7 +454,7 @@ export class View {
         this.harryBlob.visible = show;
         // The sky slides from dawn toward dusk as the bonus clock drains (the clock, read at a glance).
         const dusk = playing || g.phase === "clear" ? 1 - Math.min(1, Math.max(0, g.time / g.level.time)) : 0;
-        this.backMat.color.setScalar(BACKDROP_BRIGHTNESS).lerp(DUSK.clone().multiplyScalar(BACKDROP_BRIGHTNESS), dusk);
+        this.backMat.color.setScalar(BACKDROP_BRIGHTNESS).lerp(DUSK_BACK, dusk);
         this.hemi.intensity = this.hemiBase * (1 - (1 - DUSK_AMBIENT) * dusk);
         let x = W / 2,
             y = H / 2;
@@ -493,7 +532,36 @@ export class View {
         }
 
         this.effects.update(dt);
+        if (this.ts.shadowEvery > 1 && this.frameN++ % this.ts.shadowEvery === 0) this.renderer.shadowMap.needsUpdate = true;
         if (!this.lost) this.composer.render();
+    }
+
+
+    /** A lift: a chevron slab with a glowing underside, and a faint column showing its path. */
+    private liftView(shadows: (o: THREE.Object3D) => THREE.Object3D) {
+        const grp = new THREE.Group();
+        const slab = new THREE.Mesh(
+            new THREE.BoxGeometry(wx(LIFT_W), 0.24, 0.9),
+            new THREE.MeshStandardMaterial({
+                map: this.tex.belt,
+                bumpMap: this.tex.belt,
+                color: COLORS.lift,
+                roughness: 0.4,
+                metalness: 0.3,
+            })
+        );
+        slab.position.y = -0.12;
+        const glow = new THREE.Mesh(
+            new THREE.BoxGeometry(wx(LIFT_W) + 0.04, 0.06, 0.06),
+            new THREE.MeshBasicMaterial({color: hdr(COLORS.liftGlow, 1.8), toneMapped: false})
+        );
+        glow.position.set(0, -0.02, 0.48);
+        grp.add(shadows(slab), glow);
+        const lane = new THREE.Mesh(
+            new THREE.PlaneGeometry(wx(LIFT_W), H),
+            new THREE.MeshBasicMaterial({color: COLORS.lift, transparent: true, opacity: 0.07, depthWrite: false})
+        );
+        return {grp, glow: glow.material, lane};
     }
 
     /** A soft dark patch, lying flat on whatever is below; opacity is lower where shadow maps exist. */
@@ -682,33 +750,12 @@ export class View {
         });
         this.level.add(strips);
 
-        // Lifts: a chevron slab with a glowing underside, and a faint column showing its path.
+        // Lifts.
         this.liftGlows = [];
         this.liftViews = lv.lifts.map((l) => {
-            const grp = new THREE.Group();
-            const slab = new THREE.Mesh(
-                new THREE.BoxGeometry(wx(LIFT_W), 0.24, 0.9),
-                new THREE.MeshStandardMaterial({
-                    map: this.tex.belt,
-                    bumpMap: this.tex.belt,
-                    color: COLORS.lift,
-                    roughness: 0.4,
-                    metalness: 0.3
-                })
-            );
-            slab.position.y = -0.12;
-            const glow = new THREE.Mesh(
-                new THREE.BoxGeometry(wx(LIFT_W) + 0.04, 0.06, 0.06),
-                new THREE.MeshBasicMaterial({color: hdr(COLORS.liftGlow, 1.8), toneMapped: false})
-            );
-            glow.position.set(0, -0.02, 0.48);
-            this.liftGlows.push(glow.material);
-            grp.add(shadows(slab), glow);
+            const {grp, glow, lane} = this.liftView(shadows);
+            this.liftGlows.push(glow);
             this.level.add(grp);
-            const lane = new THREE.Mesh(
-                new THREE.PlaneGeometry(wx(LIFT_W), H),
-                new THREE.MeshBasicMaterial({color: COLORS.lift, transparent: true, opacity: 0.07, depthWrite: false})
-            );
             lane.position.set(wx(l.x) + wx(LIFT_W) / 2, H / 2, -DEPTH / 2 - 0.01);
             this.level.add(lane);
             return grp;
@@ -764,11 +811,7 @@ export class View {
         this.level.add(shadows(cg));
         this.cage = {group: cg, bars, glow: glowMat};
 
-        // The Mother Duck (visible as the game dictates).
-        this.duckV?.group.parent?.remove(this.duckV.group);
-        this.duckV = duckModel();
-        this.duckV.group.traverse((o) => (o.castShadow = this.ts.shadowMap > 0));
-        this.level.add(this.duckV.group);
+        // The Mother Duck's blob (the duck itself is built once, in the constructor).
         this.duckBlob = this.makeBlob(1.4);
         this.level.add(this.duckBlob);
 
@@ -780,7 +823,6 @@ export class View {
         };
         lv.eggs.forEach((e) => still(wx(e.x), wy(e.y + 4), 0.45));
         lv.seeds.forEach((s) => still(wx(s.x), wy(s.y + 3), 0.6));
-        this.harry.group.traverse((o) => (o.castShadow = this.ts.shadowMap > 0));
         this.lastX = undefined;
         void DEAD_TIME;
     }
