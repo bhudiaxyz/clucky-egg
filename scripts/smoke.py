@@ -36,6 +36,10 @@ def run(p, name, viewport, touch):
     for b in page.query_selector_all(".ls-menu .menu-btn"):
         box = b.bounding_box()
         assert box and box["y"] >= 0 and box["y"] + box["height"] <= viewport["height"], f"{name}: menu item off screen"
+    # Layout rules: never more than two columns; Options is always the last item.
+    cols = len({round(b.bounding_box()["x"]) for b in page.query_selector_all(".ls-menu .menu-btn")})
+    assert cols <= 2, f"{name}: main menu in {cols} columns"
+    assert page.inner_text(".ls-menu .menu-btn >> nth=-1").startswith("Options"), f"{name}: Options isn't last"
 
     page.click(".ls-menu .menu-btn >> nth=0")
     if page.is_visible("#sheet.open"):

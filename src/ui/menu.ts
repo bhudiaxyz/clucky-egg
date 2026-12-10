@@ -7,7 +7,8 @@
  *   like #pause) and #intro. main.ts owns the flow; this module only renders and reports choices.
  *
  * Operations
- *   - renderMainMenu(items): buttons into .ls-menu; the first enabled one takes focus.
+ *   - renderMainMenu(items): buttons into .ls-menu (Options always last); the first enabled one
+ *     takes focus.
  *   - showSheet({ title, body, actions, onBack }): opens #sheet; Esc / gamepad B = onBack.
  *   - renderButtons(host, actions): the shared button row builder (sheets and pause).
  *   - menuNav(dx, dy) / menuSelect() / menuBack(): arrows and gamepad d-pad / stick / A / B
@@ -85,10 +86,14 @@ const $ = (sel: string) => document.querySelector<HTMLElement>(sel)!;
 export const esc = (s: string) =>
     s.replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]!);
 
+/** The menu item that always goes last, at the foot of the menu, whatever order the caller uses. */
+const LAST_ITEM = "Options";
+
 export function renderMainMenu(items: MenuItem[]) {
     const nav = $(".ls-menu");
+    const last = (it: MenuItem) => (it.label === LAST_ITEM ? 1 : 0);
     nav.replaceChildren(
-        ...items.map((it) => {
+        ...[...items].sort((a, b) => last(a) - last(b)).map((it) => {
             const b = document.createElement("button");
             b.type = "button";
             b.className = "menu-btn";
