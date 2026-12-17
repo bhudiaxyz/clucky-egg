@@ -1,7 +1,7 @@
 {
     "name": "Clucky Egg",
     "short_name": "Clucky Egg",
-    "description": "A browser clone of the classic Chuckie Egg. Collect every egg and the grain, dodge the hens, climb ladders, ride lifts and beat the bonus clock.",
+    "description": "A browser-based reimagining of the classic Chuckie Egg: collect the eggs and the grain, dodge the hens, beat the clock.",
     "start_url": "./",
     "scope": "./",
     "display": "fullscreen",
